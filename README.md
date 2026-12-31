@@ -8,8 +8,10 @@ extensions — all from the keyboard, without switching context.
 
 No account. No subscription. No telemetry.
 
-> **Status:** Bloodstream is in early development (Phase 0 — technical validation). There is no
-> installable build yet. See the [roadmap](docs/ROADMAP.md) for what is coming next.
+> **Status:** Bloodstream is in early development (Phase 1 — launcher MVP). V1.1 is the first
+> product slice: a local app launcher that searches and opens applications on your Mac. Lua
+> extensions, AI providers, calculator, settings, and file search arrive in later slices. See the
+> [roadmap](docs/ROADMAP.md) for what is coming next.
 
 ## Why Bloodstream
 
@@ -62,7 +64,53 @@ Full detail: [docs/ROADMAP.md](docs/ROADMAP.md).
 - [docs/ROADMAP.md](docs/ROADMAP.md) — phases, hypotheses, and delivery milestones.
 - [docs/FEATURES.md](docs/FEATURES.md) — the feature catalog and non-functional targets.
 - [docs/DESIGN.md](docs/DESIGN.md) — architecture, protocol, data model, and extension API.
+- [docs/UI_DESIGN.md](docs/UI_DESIGN.md) — visual language, tokens, panel anatomy, and UI copy.
 - [docs/adr/README.md](docs/adr/README.md) — architecture decision records.
+
+## Development (V1.1)
+
+Requirements: macOS 15+ Apple Silicon, Blood `0.0.26`, Swift 6.4 / Xcode 27 toolchain. Product
+code lives in `engine/` (single hexagonal Blood package) and `apps/macos/` (SwiftPM shell).
+
+```sh
+# Build the release engine + shell, assemble and ad-hoc sign dist/Bloodstream.app, and open it
+scripts/build_run.sh
+# Build/assemble/sign without opening
+scripts/build_run.sh --no-open
+
+# Engine checks and tests
+(cd engine && blood check && blood test)
+
+# Shell release build and tests
+(cd apps/macos && swift build -c release && swift test)
+
+# Release engine RPC smoke (hello/ping/app query) and persistence/permissions check
+scripts/smoke_rpc.sh
+scripts/verify_state.sh
+scripts/engine_contract_test.sh
+
+# Release benchmarks: snapshot, app panel N=100, idle-app, soak (raw data in .local/bench/)
+scripts/bench_v1_1.sh app
+scripts/bench_v1_1.sh snapshot
+```
+
+GitHub Actions CI (`.github/workflows/ci.yml`) runs **only when changes are merged/pushed to
+`main`** (plus manual dispatch), not on every PR commit. On the standard macOS 15 arm64 runner
+it installs pinned Blood `0.0.26`, runs engine and Swift tests, builds/ad-hoc-signs
+`Bloodstream.app`, verifies bundle identity/size, runs the RPC smoke/contract/state scripts, and
+uploads the zipped app as a build artifact. Tags are created manually by the maintainer after
+merge/approval; `.github/workflows/release.yml` publishes only when the matching
+`v<package.blood version>` tag exists and its commit is merged into `main`, creating a GitHub
+release (prerelease for beta versions). After merging to `main`, `scripts/tag_release.sh --dry-run`
+checks clean/up-to-date `main`, version parity (`package.blood` / `Info.plist` / `CHANGELOG.md`),
+and tag absence; `scripts/tag_release.sh` then creates and pushes the annotated tag.
+
+Local data lives in `~/Library/Application Support/Bloodstream/bloodstream.db` (directory
+`0700`, database `0600`, product schema `version` `1`); tests and benchmarks override it with
+`BLOODSTREAM_DATA_DIR`. If an old Phase 0 spike database (schema `2`) exists in the default data
+dir, delete it or use `BLOODSTREAM_DATA_DIR` — the product engine rejects newer schemas with a
+stderr diagnostic and non-zero exit. Phase 0 spike code remains local-only under `.local/spikes/`
+and is not required for product builds.
 
 ## License
 

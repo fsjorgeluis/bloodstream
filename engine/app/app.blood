@@ -1,0 +1,61 @@
+namespace bloodstream_engine.app
+
+pub fn version() -> str { "2026.1231.0-beta.0" }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        run()
+    }
+}
+
+fn run() -> u8
+    needs {
+        std.sys.Stdio,
+        std.sys.Fs,
+        std.sys.Env,
+        std.sys.Clock,
+        std.sys.Random,
+        std.sys.Process,
+        std.tasks.Tasks,
+    } {
+    let data_dir = match bloodstream_engine.adapters.outbound.sqlite.resolve_data_dir() {
+        .Some(dir) => dir,
+        .None => {
+            std.sys.Stdio.eprintln("engine: cannot resolve data directory (HOME missing)")
+            return 1
+        }
+    }
+    try {
+        bloodstream_engine.adapters.outbound.sqlite.initialize(data_dir)?
+    } catch {
+        _ => {
+            if bloodstream_engine.adapters.outbound.sqlite.inspect_schema_version(data_dir) is .Some(found) {
+                if found > 1i64 {
+                    std.sys.Stdio.eprintln("engine: database schema version ${found} is newer than supported version 1")
+                    return 1
+                }
+            }
+            std.sys.Stdio.eprintln("engine: failed to initialize local store")
+            return 1
+        }
+    }
+    let roots = bloodstream_engine.adapters.outbound.index.default_roots()
+    provide {
+        bloodstream_engine.adapters.outbound.index.IndexedCatalog(roots),
+        bloodstream_engine.adapters.outbound.search.FuzzyRanker,
+        bloodstream_engine.adapters.outbound.sqlite.SqliteUsageStore(data_dir),
+    } {
+        scope {
+            let warm = fork {
+                let _ = bloodstream_engine.core.ports.AppCatalog.entries()
+            }
+            bloodstream_engine.adapters.inbound.rpc.serve()
+            std.tasks.Task.join_ok(move warm)
+        }
+    }
+    0
+}
+
+test "engine version" {
+    assert version() == "2026.1231.0-beta.0"
+}

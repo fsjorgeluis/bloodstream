@@ -74,6 +74,7 @@ sequenceDiagram
 | Privacy | Local-first, no accounts, no telemetry | [ADR-0007](adr/0007-local-first-no-telemetry.md) |
 | Engine internals | Hexagonal (ports and adapters); extensions are plug-ins behind a permission-enforcing host adapter | [ADR-0008](adr/0008-hexagonal-architecture.md) |
 | Delivery | Vertical slices (lego tower); every merged slice ends in a human-verifiable capability | [ADR-0009](adr/0009-vertical-slices.md) |
+| Product versioning & package layout | Single Blood package with ring namespaces; UTC calendar product version (numeric for Apple bundle metadata); independent integer SQLite schema version | [ADR-0010](adr/0010-product-versioning-and-engine-layout.md) |
 
 ## 4. Swift shell (`apps/macos/`)
 
@@ -109,9 +110,14 @@ Modules (under `apps/macos/Sources/`): `App/`, `EngineClient/`, `Panel/`, `Hotke
 outside the engine and is deliberately **not** fully hexagonal: protocol seams only where tests
 need them (ADR-0008).
 
+Visual language, design tokens, panel anatomy, UI copy, and appearance preferences are defined
+separately in [UI_DESIGN.md](UI_DESIGN.md) ("pulse / stream"); it is the single source of truth for
+everything visual in `apps/macos/`.
+
 ## 5. Blood engine (`engine/`)
 
-CLI binary written in Blood (`package.blood`, Blood workspace). No UI. A single stdin reader loop
+CLI binary written in Blood as a single package (`engine/package.blood`, versioned per
+[ADR-0010](adr/0010-product-versioning-and-engine-layout.md)). No UI. A single stdin reader loop
 dispatches requests to tasks; queries should answer in arrival order without blocking. Logs go to
 **stderr** (never stdout, which is the RPC channel).
 
@@ -120,25 +126,36 @@ The engine follows a **hexagonal (ports and adapters) architecture**; see
 
 ### 5.1 Hexagonal architecture (ports and adapters)
 
+`engine/` is one Blood package (`package.blood` + `package.lock`) whose folders and namespaces
+mirror the hexagonal rings ([ADR-0008](adr/0008-hexagonal-architecture.md),
+[ADR-0010](adr/0010-product-versioning-and-engine-layout.md)):
+
 ```
 engine/
+  package.blood  # bloodstream_engine, version 2026.1231.0-beta.0, entry app.main, toolchain 0.0.26
+  package.lock   # pinned Blood deps (V1.1: fuzzy + bsqlite)
   core/
-    domain/      # entities, value objects, pure policies — no I/O
-    ports/       # capability contracts owned by the core
-    usecases/    # application services: implement inbound ports using outbound ports
+    domain/      # namespace bloodstream_engine.core.domain — entities, value objects, pure policies (no I/O)
+    ports/       # namespace bloodstream_engine.core.ports — capability contracts owned by the core
+    usecases/    # namespace bloodstream_engine.core.usecases — application services
   adapters/
     inbound/
-      rpc/       # JSON-RPC 2.0 over NDJSON stdio (driving adapter)
+      rpc/       # namespace bloodstream_engine.adapters.inbound.rpc — JSON-RPC 2.0 over NDJSON stdio
     outbound/
-      sqlite/    # bsqlite store
-      lua/       # LuaExtensionHost (pkg/lua) + permission guard
-      ai/        # OpencodeProvider, ClaudeProvider, GeminiProvider, CommandTemplateProvider
-      search/    # FuzzyRanker (pkg/fuzzy)
-      index/     # app scanner, file index, FsWatcher (pkg/watch)
-      system/    # Clock, ProcessRunner
-  app/           # composition root: wires adapters to core and starts the RPC loop
-  tests/         # contract and integration tests
+      sqlite/    # namespace bloodstream_engine.adapters.outbound.sqlite — bsqlite store
+      search/    # namespace bloodstream_engine.adapters.outbound.search — FuzzyRanker (pkg/fuzzy)
+      index/     # namespace bloodstream_engine.adapters.outbound.index — app scanner
+  app/           # namespace bloodstream_engine.app — composition root, starts the RPC loop
+  tests/         # RPC contract fixtures and integration tests
 ```
+
+V1.1 product ports are `AppCatalog`, `Ranker`, and `UsageStore`; the package wires only
+`IndexedCatalog`, `FuzzyRanker`, and `SqliteUsageStore`. Later slices add their own adapter
+folders (`adapters/outbound/lua`, `ai`, `system`, file index) only when they need them
+(ADR-0009). Namespaces follow the folder rings even though Blood does not require it; the
+dependency rule (adapters → core, core → nothing outward, `app/` → both) remains a review rule
+(`blood map --deps` / `blood lint`). A multi-package workspace is deferred until engine scale
+justifies it (ADR-0010).
 
 | Ring | Contents | Responsibility |
 |------|----------|----------------|
@@ -176,16 +193,21 @@ Blood conventions:
 
 ### Data model (local SQLite)
 
-Path: `~/Library/Application Support/Bloodstream/` (directory permissions `0700`).
+Path: `~/Library/Application Support/Bloodstream/` (directory permissions `0700`; database file
+`0600`; overridable with `BLOODSTREAM_DATA_DIR` for tests/benchmarks). The product V1.1 database
+contains only `meta` and `usage` with integer `meta.schema_version` `1` (independent of calendar
+product versions per [ADR-0010](adr/0010-product-versioning-and-engine-layout.md)); a database
+with a newer `schema_version` is rejected at startup with a stderr diagnostic and non-zero exit.
+The tables below beyond `meta`/`usage` are planned for later slices and are not part of V1.1.
 
 | Table | Content | Notes |
 |-------|---------|-------|
-| `meta` | schema version, app/engine version | migrations; V0.2 `schema_version` 2 |
-| `usage` | `item_id`, `last_used`, `count` | ranking |
+| `meta` | schema version, app/engine version | product V1.1 starts at integer `schema_version` `1`; migrations are additive integers |
+| `usage` | `item_id`, `last_used`, `count` | ranking (usage-aware ranking deferred to V1.5; V1.1 persists only) |
 | `clipboard` | `id`, `kind`, `text`, `blob_path?`, `hash`, `created_at`, `pinned` | hash dedupe; no confidential items; configurable retention |
 | `snippets` | `id`, `keyword`, `title`, `body`, `updated_at` | placeholders in `body` |
 | `quicklinks` | `id`, `keyword`, `title`, `template` | URL templates |
-| `ext_storage` | `ext_id`, `key`, `value` | per-extension namespace; `PRIMARY KEY(ext_id, key)`; additive `CREATE TABLE IF NOT EXISTS` + idempotent v1→v2 migration; string keys/values scoped by host layer |
+| `ext_storage` | `ext_id`, `key`, `value` | Phase 3: per-extension namespace; `PRIMARY KEY(ext_id, key)`; additive migration from product schema 1 |
 | `extensions` | `id`, `path`, `enabled`, `granted_permissions` | granted permissions |
 | `chat_history` | `id`, `title`, `provider`, `model`, `messages_json`, `created_at` | Phase 4; deletable |
 | `file_index` | file name index (or separate file) | Phase 5 |
@@ -224,6 +246,19 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `ui.render` | E→S (notif.) | `{sessionId, view}` | — |
 | `toast` | E→S (notif.) | `{text, style?}` | — |
 | `ai.delta` / `ai.done` / `ai.error` | E→S (notif.) | `{requestId, ...}` | — |
+
+V1.1 product surface (protocol version `1`, `engineVersion` `2026.1231.0-beta.0`, Blood
+`0.0.26`): exactly `system.hello`, `system.ping`, `query`, and `action.run`. `query` accepts
+`{text: string, limit?: int}` (limit clamped `1..20`, default `20`, empty/whitespace text returns
+`{items:[]}`) and returns application items only (`id: "app:<absolute-path>"`, `kind: "app"`,
+`title`, `subtitle`, `path`, numeric `score`, `actions: ["open"]`, `defaultAction: "open"`; no
+icons or binary data). Unknown methods — including `extension.run` and `ai.*` — return `-32601`;
+invalid params `-32602`; parse errors `-32700`; invalid requests `-32600`; missing app path
+`-32001` (`App not found`); storage/internal failures `-32603` (`Internal error`). The engine
+stays alive after errors, dispatches requests concurrently, and writes responses through one
+serialized stdout writer (ids preserved, responses may be out of order). The Phase 0 spike
+sections below are historical validation records for V0.2/V0.3 capabilities that return with
+their product slices (Phase 3/Phase 4).
 
 V0.2 spike additions (protocol version remains `1`, `engineVersion` `0.2.0-spike`):
 
@@ -316,6 +351,10 @@ application codes `-32000..-32099` (e.g. `ENGINE_BUSY`, `EXT_PERMISSION_DENIED`,
 `AI_NOT_CONFIGURED`, `AI_PROVIDER_FAILED`).
 
 ## 7. Lua extensions
+
+> **Product scope:** Lua extensions are not part of the V1.1 product baseline; the host,
+> search rows, storage, and RPC return with Phase 3 slices. The contract below and the V0.2
+> spike implementation notes are retained as validated Phase 0 history.
 
 See [ADR-0002](adr/0002-sandboxed-lua-extensions.md). Proposed format:
 
@@ -424,6 +463,10 @@ Host design rules:
 
 ## 8. AI integration (optional, user-provided)
 
+> **Product scope:** AI providers and `ai.*` RPC are not part of the V1.1 product baseline; the
+> optional AI bridge returns with Phase 4 slices. The contract below and the V0.3 spike
+> implementation notes are retained as validated Phase 0 history.
+
 See [ADR-0003](adr/0003-user-provided-ai-providers.md). Bloodstream does **not** sell AI, manage
 accounts, or hold API keys. The user configures a provider they already use.
 
@@ -500,8 +543,10 @@ the panel AI UX/settings/history/context/Lua `ai.ask` remain deferred to Phase 4
 
 Numeric targets are in [FEATURES.md](FEATURES.md#3-non-functional-requirements-nfrs). Method:
 
-- **Harness** `bench/` (scripts + Blood program) with versioned results in
-  `bench/results/YYYY-MM-DD-*.md`.
+- **Harness** `bench/` (scripts + Swift/Blood harness) with versioned results in
+  `bench/results/YYYY-MM-DD-*.md`. Product measurements run against the release bundle built by
+  `scripts/build_run.sh` and record the product calendar version (ADR-0010), Blood version,
+  macOS, chip, and release build mode (via `scripts/bench_v1_1.sh`).
 - **Fixed machine and build**: same machine, release build; document macOS, chip, and
   Blood/provider versions.
 - **Metrics**: p50/p95/p99 over N=100 repetitions (hotkey→panel latency with shell timestamps;
@@ -532,20 +577,22 @@ bloodstream/
       0001-...md
     spikes/                 # Phase 0 reports (poc-report.md)
   apps/
-    macos/                  # Swift shell
+    macos/                  # SwiftPM shell package (Package.swift, macOS 15, Swift 5 mode)
       README.md
-      Sources/              # App, EngineClient, Panel, Hotkey, Clipboard, Settings, Permissions, Views
-      Tests/
-      Resources/
-  engine/                   # Blood workspace (hexagonal: see 5.1)
+      Sources/              # App, EngineClient, Panel, Hotkey (+ future Clipboard/Settings/Permissions/Views)
+      Tests/BloodstreamTests/
+      Resources/Info.plist
+  engine/                   # single Blood package (hexagonal: see 5.1 / ADR-0010)
     README.md
+    package.blood
+    package.lock
     core/
       domain/
       ports/
       usecases/
     adapters/
       inbound/rpc/
-      outbound/{sqlite,lua,ai,search,index,system}/
+      outbound/{index,search,sqlite}/   # future slices add lua/ai/system as needed
     app/                    # composition root
     tests/                  # contract and integration tests
   extensions/
@@ -554,7 +601,7 @@ bloodstream/
   bench/
     README.md
     results/
-  scripts/                  # build, packaging, signing
+  scripts/                  # build_run, smoke_rpc, verify_state, engine_contract_test, bench_v1_1
   .local/                   # local-only research/baseline/scratch + Phase 0 spike code (ignored by git)
 ```
 

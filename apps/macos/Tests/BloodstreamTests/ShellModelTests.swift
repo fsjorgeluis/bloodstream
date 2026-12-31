@@ -1,0 +1,140 @@
+import XCTest
+@testable import Bloodstream
+
+final class ShellModelTests: XCTestCase {
+    private func sampleApp(title: String = "Terminal", path: String = "/System/Applications/Utilities/Terminal.app") throws -> AppResult {
+        let json = """
+        {"id":"app:\(path)","kind":"app","title":"\(title)","subtitle":"Utilities","path":"\(path)","score":115,"actions":["open"],"defaultAction":"open"}
+        """
+        return try JSONDecoder().decode(AppResult.self, from: Data(json.utf8))
+    }
+
+    func testDTOsDecodeEnginePayloads() throws {
+        let queryJSON = """
+        {"items":[{"id":"app:/System/Applications/Utilities/Terminal.app","kind":"app","title":"Terminal","subtitle":"Utilities","path":"/System/Applications/Utilities/Terminal.app","score":115,"actions":["open"],"defaultAction":"open"}]}
+        """
+        let payload = try JSONDecoder().decode(QueryResultPayload.self, from: Data(queryJSON.utf8))
+        XCTAssertEqual(payload.items.count, 1)
+        let item = payload.items[0]
+        XCTAssertEqual(item.id, "app:/System/Applications/Utilities/Terminal.app")
+        XCTAssertEqual(item.kind, "app")
+        XCTAssertEqual(item.title, "Terminal")
+        XCTAssertEqual(item.subtitle, "Utilities")
+        XCTAssertEqual(item.path, "/System/Applications/Utilities/Terminal.app")
+        XCTAssertEqual(item.score, 115)
+        XCTAssertEqual(item.actions, ["open"])
+        XCTAssertEqual(item.defaultAction, "open")
+
+        let actionJSON = """
+        {"effect":{"kind":"open","value":"/System/Applications/Utilities/Terminal.app"}}
+        """
+        let action = try JSONDecoder().decode(ActionResultPayload.self, from: Data(actionJSON.utf8))
+        XCTAssertEqual(action.effect, ActionEffect(kind: "open", value: "/System/Applications/Utilities/Terminal.app"))
+
+        let helloJSON = """
+        {"protocol":1,"engineVersion":"2026.1231.0-beta.0","bloodVersion":"0.0.26"}
+        """
+        let hello = try JSONDecoder().decode(HelloResult.self, from: Data(helloJSON.utf8))
+        XCTAssertEqual(hello, HelloResult(majorProtocol: 1, engineVersion: "2026.1231.0-beta.0", bloodVersion: "0.0.26"))
+
+        let empty = try JSONDecoder().decode(EmptyResult.self, from: Data("{}".utf8))
+        XCTAssertEqual(empty, EmptyResult())
+    }
+
+    func testQuerySessionTracksGenerationAndDiscardsStaleResponses() throws {
+        let session = QuerySession()
+        XCTAssertEqual(session.displayState, .blank)
+        XCTAssertNil(session.textChanged(""))
+        XCTAssertNil(session.textChanged("   "))
+        XCTAssertEqual(session.displayState, .blank)
+
+        let first = session.textChanged("cal")
+        XCTAssertEqual(first, QueryUpdate(generation: 3, text: "cal"))
+        let second = session.textChanged("term")
+        XCTAssertEqual(second, QueryUpdate(generation: 4, text: "term"))
+        XCTAssertEqual(session.currentRequest(), QueryUpdate(generation: 4, text: "term"))
+
+        let staleItems = [try sampleApp(title: "Calculator", path: "/System/Applications/Calculator.app")]
+        let previousItems = [try sampleApp(title: "Calendar", path: "/System/Applications/Calendar.app")]
+        let latestItems = [try sampleApp()]
+        XCTAssertTrue(session.accept(generation: second!.generation, items: previousItems))
+        let update = session.textChanged("term2")
+        XCTAssertEqual(update, QueryUpdate(generation: 5, text: "term2"))
+        XCTAssertEqual(session.results, previousItems)
+        XCTAssertEqual(session.displayState, .results)
+
+        XCTAssertTrue(session.accept(generation: 4, items: staleItems) == false)
+        XCTAssertEqual(session.results, previousItems)
+        XCTAssertEqual(session.displayState, .results)
+
+        XCTAssertTrue(session.accept(generation: update!.generation, items: latestItems))
+        XCTAssertEqual(session.results, latestItems)
+        XCTAssertEqual(session.displayState, .results)
+        XCTAssertEqual(session.currentRequest(), QueryUpdate(generation: 5, text: "term2"))
+
+        XCTAssertTrue(session.accept(generation: update!.generation, items: []))
+        XCTAssertEqual(session.displayState, .noResults)
+        XCTAssertTrue(session.results.isEmpty)
+
+        XCTAssertNil(session.textChanged("   "))
+        XCTAssertEqual(session.displayState, .blank)
+        XCTAssertNil(session.currentRequest())
+        XCTAssertFalse(session.accept(generation: update!.generation, items: latestItems))
+        XCTAssertEqual(session.displayState, .blank)
+    }
+
+    func testSelectionBoundsAndNoResultsState() throws {
+        XCTAssertNil(PanelSelection.clamped(current: 0, delta: 1, count: 0))
+        XCTAssertEqual(PanelSelection.clamped(current: -1, delta: 1, count: 3), 0)
+        XCTAssertEqual(PanelSelection.clamped(current: 0, delta: 1, count: 3), 1)
+        XCTAssertEqual(PanelSelection.clamped(current: 2, delta: 1, count: 3), 2)
+        XCTAssertEqual(PanelSelection.clamped(current: 0, delta: -1, count: 3), 0)
+
+        let session = QuerySession()
+        let blankPresentation = PanelPresentation.make(session: session, engineUnavailable: false)
+        XCTAssertEqual(blankPresentation.content, .emptyQuery)
+        XCTAssertFalse(blankPresentation.hasListArea)
+        XCTAssertFalse(blankPresentation.enterEnabled)
+
+        _ = session.textChanged("zzzz")
+        XCTAssertTrue(session.accept(generation: session.generation, items: []))
+        let noResults = PanelPresentation.make(session: session, engineUnavailable: false)
+        XCTAssertEqual(noResults.content, .noResults(query: "zzzz"))
+        XCTAssertTrue(noResults.hasListArea)
+        XCTAssertFalse(noResults.enterEnabled)
+        XCTAssertEqual(PanelStrings.noResultsTitle(for: "zzzz"), "No applications match “zzzz”")
+        XCTAssertEqual(PanelStrings.noResultsBody, "Try a different name.")
+
+        let resultsSession = QuerySession()
+        _ = resultsSession.textChanged("term")
+        XCTAssertTrue(resultsSession.accept(generation: resultsSession.generation, items: [try sampleApp()]))
+        let results = PanelPresentation.make(session: resultsSession, engineUnavailable: false)
+        XCTAssertEqual(results.content, .results)
+        XCTAssertTrue(results.enterEnabled)
+        XCTAssertEqual(FlowBarModel.hints(for: results.flowBar).map(\.isEnabled), [true, true, true])
+
+        let unavailable = PanelPresentation.make(session: resultsSession, engineUnavailable: true)
+        XCTAssertEqual(unavailable.content, .engineUnavailable)
+        XCTAssertFalse(unavailable.enterEnabled)
+        XCTAssertEqual(FlowBarModel.hints(for: unavailable.flowBar).map(\.isEnabled), [false, false, true])
+    }
+
+    func testCanonicalCopyAndAccessibilityLabels() {
+        XCTAssertEqual(PanelStrings.searchPlaceholder, "Search applications…")
+        XCTAssertEqual(PanelStrings.searchAccessibilityLabel, "Search applications")
+        XCTAssertEqual(PanelStrings.engineErrorTitle, "Engine unavailable")
+        XCTAssertEqual(PanelStrings.engineErrorBody, "Bloodstream can’t reach its search engine. It will retry automatically.")
+        XCTAssertEqual(PanelStrings.rowAccessibilityLabel(title: "Terminal", subtitle: "Utilities"), "Terminal, Utilities, application")
+        XCTAssertEqual(PanelStrings.rowAccessibilityLabel(title: "Terminal", subtitle: ""), "Terminal, application")
+
+        let hints = FlowBarModel.hints(for: .results)
+        XCTAssertEqual(hints.map(\.keyGlyph), ["↑↓", "↵", "Esc"])
+        XCTAssertEqual(hints.map(\.label), ["Navigate", "Open", "Close"])
+        XCTAssertEqual(
+            hints.map(\.accessibilityLabel),
+            ["Navigate, Up Arrow Down Arrow", "Open, Return", "Close, Escape"]
+        )
+        XCTAssertEqual(FlowBarModel.hints(for: .emptyQuery).map(\.isEnabled), [true, false, true])
+        XCTAssertEqual(FlowBarModel.hints(for: .noResults).map(\.isEnabled), [true, false, true])
+    }
+}

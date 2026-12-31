@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Check merged tag for current version
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether a release should be published
+        id: check
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          test -n "${version}"
+          expected_tag="v${version}"
+          git fetch --no-tags origin main
+          git fetch --no-tags origin "refs/tags/${expected_tag}:refs/tags/${expected_tag}" 2>/dev/null || true
+          publish="false"
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            if [[ "${GITHUB_REF_NAME}" != "${expected_tag}" ]]; then
+              echo "Tag ${GITHUB_REF_NAME} does not match package version ${version} (expected ${expected_tag})" >&2
+              exit 1
+            fi
+            tag_commit="$(git rev-parse "${expected_tag}^{commit}")"
+            if ! git merge-base --is-ancestor "${tag_commit}" "origin/main"; then
+              echo "Tag ${expected_tag} points to ${tag_commit}, which is not merged into main" >&2
+              exit 1
+            fi
+            publish="true"
+          else
+            # Push to main: publish only when the matching version tag already exists
+            # and points to a commit that is part of main (i.e., merged).
+            if git rev-parse -q --verify "refs/tags/${expected_tag}" >/dev/null; then
+              tag_commit="$(git rev-parse "${expected_tag}^{commit}")"
+              if git merge-base --is-ancestor "${tag_commit}" "origin/main"; then
+                publish="true"
+              else
+                echo "Tag ${expected_tag} exists but is not merged into main; skipping release"
+              fi
+            else
+              echo "No tag ${expected_tag} on main; skipping release"
+            fi
+          fi
+
+          echo "tag=${expected_tag}"
+          echo "version=${version}"
+          echo "publish=${publish}"
+          {
+            echo "tag=${expected_tag}"
+            echo "version=${version}"
+            echo "publish=${publish}"
+          } >> "${GITHUB_OUTPUT}"
+
+  publish:
+    name: Validate, build and publish release (macOS 15 arm64)
+    needs: detect
+    if: needs.detect.outputs.publish == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      BLOOD_VERSION: "0.0.26"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect.outputs.tag }}
+
+      - name: Verify Apple Silicon runner and tag/version parity
+        run: |
+          set -euo pipefail
+          uname -sm
+          test "$(uname -m)" = "arm64"
+          full_version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          tag_version="${GITHUB_REF_NAME#v}"
+          echo "tag=${GITHUB_REF_NAME} package=${full_version}"
+          test -n "${full_version}"
+          test "${full_version}" = "${{ needs.detect.outputs.version }}"
+          case "${GITHUB_REF_TYPE}" in
+            tag) test "${tag_version}" = "${full_version}" ;;
+            branch) test "${GITHUB_REF_NAME}" = "main" ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Install pinned Blood toolchain
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${BLOOD_VERSION}"
+          echo "${HOME}/.blood/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.blood/bin/blood" --version
+
+      - name: Engine checks and tests
+        run: |
+          cd engine
+          blood check
+          blood test
+
+      - name: Swift release build and tests
+        run: |
+          cd apps/macos
+          swift build -c release
+          swift test
+
+      - name: Build and sign product bundle
+        run: scripts/build_run.sh --no-open
+
+      - name: Verify product bundle identity and size
+        run: |
+          set -euo pipefail
+          app="dist/Bloodstream.app"
+          test -x "${app}/Contents/MacOS/Bloodstream"
+          test -x "${app}/Contents/MacOS/bloodstream-engine"
+          codesign --verify --deep --strict "${app}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Contents/Info.plist")" = "com.bloodstream.app"
+          short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${app}/Contents/Info.plist")"
+          full_version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          echo "product version: ${full_version} (bundle: ${short_version})"
+          test "${full_version%%-*}" = "${short_version}"
+          size_kb="$(du -sk "${app}" | awk '{print $1}')"
+          echo "bundle size: ${size_kb} KiB"
+          test "${size_kb}" -le 20480
+
+      - name: Product RPC smoke and contract checks
+        run: |
+          scripts/smoke_rpc.sh
+          scripts/verify_state.sh
+          scripts/engine_contract_test.sh
+
+      - name: Zip release app and prepare notes
+        run: |
+          set -euo pipefail
+          full_version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          ditto -c -k --sequesterRsrc --keepParent dist/Bloodstream.app "dist/Bloodstream-${full_version}.zip"
+          awk -v ver="${full_version}" '
+            BEGIN { printing = 0; found = 0 }
+            $0 ~ "^## \\[" ver "\\]" { printing = 1; found = 1; next }
+            /^## \[/ { if (printing) exit }
+            printing { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            printf 'Release %s\n' "${full_version}" > release-notes.md
+          fi
+          ls -lh "dist/Bloodstream-${full_version}.zip"
+          echo "artifact=dist/Bloodstream-${full_version}.zip" >> "${GITHUB_ENV}"
+          echo "full_version=${full_version}" >> "${GITHUB_ENV}"
+
+      - name: Publish GitHub release
+        run: |
+          set -euo pipefail
+          tag="${{ needs.detect.outputs.tag }}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "Release ${tag} already exists; skipping"
+            exit 0
+          fi
+          args=(
+            release create "${tag}"
+            "dist/Bloodstream-${full_version}.zip"
+            --title "Bloodstream ${full_version}"
+            --notes-file release-notes.md
+          )
+          if [[ "${full_version}" == *-* ]]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}"

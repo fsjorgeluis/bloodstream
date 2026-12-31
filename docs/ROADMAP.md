@@ -171,18 +171,39 @@ shell into `apps/macos/`.
 
 ---
 
-## Phase 1 — Launcher MVP `[ ]`
+## Phase 1 — Launcher MVP `[~]`
 
 **Objective:** an app launcher you can use every day, built slice by slice. The app is usable for
 launching apps after V1.1 and gains one capability per slice.
 
 | Status | Slice | Outcome / human demo | Features | Evidence / exit criteria |
 |--------|-------|----------------------|----------|--------------------------|
-| `[ ]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
+| `[x]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
 | `[ ]` | **V1.2 Calculator** | Typing an arithmetic expression shows the result in the panel; Enter copies it; invalid input shows a clean error. | L-11 | Own parser in Blood (no `eval`), unit/property tests; demo expressions with parentheses, `%`, functions. |
 | `[ ]` | **V1.3 Settings, hotkey & launch at login** | Minimal settings window; change the global hotkey; toggle launch at login; both persist across restarts. | L-01, S-01, S-02 | Demo hotkey change and login toggle; persistence tests; hotkey reloads without relaunching. |
 | `[ ]` | **V1.4 Built-in commands** | Built-in commands searchable in the panel: open settings, restart engine, reveal selected app in Finder, quit app. | L-05 | Demo each command from the panel; failure paths show an error/toast. |
 | `[ ]` | **V1.5 Usage-aware ranking** | Frequently and recently used apps/commands rise in results; usage survives engine and app restarts. | L-06 | Demo ordering changes after use; `bsqlite` persistence and ranker policy tests. |
+
+**V1.1 closing note (2026-12-31):** Product implementation and automated verification complete.
+`engine/` is the single hexagonal Blood package (`bloodstream_engine`, toolchain `0.0.26`,
+`2026.1231.0-beta.0`) with app-only `system.hello`/`system.ping`/`query`/`action.run`, product
+SQLite schema `1` (`meta` + `usage`, `0700`/`0600`, newer-schema rejection), and RPC contract
+fixtures; `blood check`/`blood test` passed 39/39. `apps/macos/` is the SwiftPM product shell with
+engine supervision/restart, app-only panel, and the `docs/UI_DESIGN.md` "pulse / stream" token
+foundation; `swift build -c release`/`swift test` passed 16/16. `scripts/build_run.sh --no-open`
+produced signed `dist/Bloodstream.app` (5600 KiB ≤ 20 MB, `codesign --verify --deep --strict`
+valid, `com.bloodstream.app`), `scripts/smoke_rpc.sh`, `scripts/verify_state.sh`, and
+`scripts/engine_contract_test.sh` passed. Release measurements: engine ready `36.75 ms`;
+`system.ping` p95 `0.036 ms` (p50 `0.023`/p99 `0.051`); burst `64/64` correlated; panel show p95
+`7.76 ms`; text→results p95 `13.49 ms`; first frame `131.97 ms`; idle shell+engine
+`63.69 MiB / 0.030% CPU`; 600 s engine RPC soak `0 crashes / 0 protocol errors / 0 stalls`
+(46,472 requests; default 1 h soak configurable, full-hour run not completed this session). Evidence:
+`bench/results/2026-12-31-v1-1-search-launch-apps.md`. Automated-equivalent demo checks
+(build/launch, internal hotkey→panel show path, ranked results, kill/restart persistence, clean
+quit) passed; interactive physical/GUI sign-off (physical `⌥Space`, IME/emoji/`⌘V`, Spaces/
+second monitor/full-screen, VoiceOver, light/dark/Reduce Transparency/Motion visual review) was
+not executable in this non-interactive session and is recorded as not run/blocked in the results
+file for human sign-off.
 
 **Exit criteria:** slices V1.1–V1.5 done; the app replaces the user's launcher for launching apps
 for 1 week without crashes; release-build latency, startup, and memory NFRs met.

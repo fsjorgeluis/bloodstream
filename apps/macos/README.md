@@ -10,18 +10,37 @@ light module boundaries and add protocol seams only where tests need them.
 
 ```
 apps/macos/
+  Package.swift     # executable Bloodstream + BloodstreamTests (macOS 15, Swift 5 mode)
   Sources/
+    main.swift
     App/            # AppDelegate, lifecycle, composition root, menu bar item
     EngineClient/   # engine process supervision + JSON-RPC transport + DTOs
-    Panel/          # non-activating NSPanel, input field, result list, keyboard navigation
+    Panel/          # non-activating NSPanel, visual tokens, search field, results list, flow bar
     Hotkey/         # global hotkey registration
-    Clipboard/      # NSPasteboard watcher and filtering
-    Settings/       # preferences window and persistence
-    Permissions/    # Accessibility / Full Disk Access checks and onboarding helpers
-    Views/          # renders declarative views from extensions (ui.render)
-  Tests/            # XCTest targets
-  Resources/        # Info.plist, entitlements, assets
+    Clipboard/      # (Phase 2) NSPasteboard watcher and filtering
+    Settings/       # (Phase 1/6) preferences window and persistence
+    Permissions/    # (Phase 5/6) Accessibility / Full Disk Access checks and onboarding helpers
+    Views/          # (Phase 3) renders declarative views from extensions (ui.render)
+  Tests/BloodstreamTests/  # XCTest targets
+  Resources/Info.plist     # product bundle identity and metadata
 ```
+
+Visual language, tokens, panel anatomy, UI copy, and appearance preferences are defined in
+[docs/UI_DESIGN.md](../../docs/UI_DESIGN.md) ("pulse / stream"); the panel consumes those tokens
+from `Panel/PanelTheme.swift`, `Panel/PanelMetrics.swift`, and `Panel/PanelStrings.swift`.
+
+## Commands
+
+Run from `apps/macos/`:
+
+```sh
+swift build -c release
+swift test
+```
+
+Build/run the product bundle from the repository root with `scripts/build_run.sh`
+(`--no-open` builds and signs without launching). Tests cover `EngineClient` against fake
+transports and the app-only panel/session model; `PanelThemeTests` cover token resolution.
 
 `Updater/` is added in Phase 6 (Sparkle). `AI/` provider settings live under `Settings/` until the
 Phase 4 UI grows enough to split.

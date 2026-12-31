@@ -6,42 +6,62 @@ Bloodstream is a local-first macOS launcher: a Swift/AppKit shell (`apps/macos/`
 Blood engine (`engine/`) over JSON-RPC 2.0/NDJSON stdio, sandboxed Lua extensions, and optional
 user-provided AI. No accounts, cloud sync, or telemetry.
 
-Code map: shell → `apps/macos/`; hexagonal engine → `engine/{core,adapters,app}/`; disposable
-Phase 0 slices → `.local/spikes/`; benchmark harness → `bench/` (aggregates in `bench/results/`);
-roadmap/features/design/ADRs → `docs/`; behavior specs and changes → `openspec/`.
+Code map: shell → `apps/macos/`; hexagonal engine → `engine/{core,adapters,app}/` (single Blood
+package, ADR-0010); disposable Phase 0 slices → `.local/spikes/` (historical, local-only);
+benchmark harness → `bench/` (aggregates in `bench/results/`); roadmap/features/design/UI
+design/ADRs → `docs/` (`docs/UI_DESIGN.md` is the visual source of truth); behavior specs and
+changes → `openspec/`.
 
 ## Commands
 
 Run from repo root unless noted. Verified locally: Blood `0.0.26`, OpenSpec `1.9.0`, Swift 6.4 /
-Xcode 27.0, macOS 15+ Apple Silicon target. There is no repo-wide lint/E2E harness.
+Xcode 27.0, macOS 15+ Apple Silicon target.
 
 - **OpenSpec (planning artifacts):** `openspec status --change <name> --json`,
   `openspec instructions <artifact> --change <name> --json`, `openspec validate <change> --strict`,
   `openspec list --json`. Artifacts: `proposal`, `specs`, `design`, `tasks`.
-- **Blood (run inside the package dir once it exists — `.local/spikes/v0.1-walking-skeleton/engine/`
-  for V0.1, `engine/` after V1.1):** `blood check`, `blood test`, focused
-  `blood test -k <substring>`, `blood build <entry> -o <path>`. Use `blood guide` for
-  language/API reference. Pin `0.0.26`; upgrades are explicit tasks.
-- **Swift (run inside the SwiftPM dir once it exists — `.local/spikes/v0.1-walking-skeleton/macos/`
-  for V0.1, `apps/macos/` after V1.1):** `swift build -c release`, `swift test`, focused
-  `swift test --filter <TestClass>`. No Swift package exists yet.
-- **V0.1 slice scripts (once tasks 4.x/5.x land):**
-  `.local/spikes/v0.1-walking-skeleton/scripts/build_run.sh` (build + `.app` + open),
-  `.local/spikes/v0.1-walking-skeleton/scripts/verify_state.sh` (persistence/permissions check),
-  `.local/spikes/v0.1-walking-skeleton/scripts/bench_v0_1.sh` (metrics/soak; run only when
-  perf/lifecycle is affected, not in the normal edit loop).
-- **Current state:** `apps/macos/` and `engine/` contain no product code yet (only area READMEs
-  and `.gitkeep` placeholders); there are no build/test commands there yet.
+- **Blood (run in `engine/`):** `blood check`, `blood test`, focused `blood test -k <substring>`,
+  `blood build bloodstream_engine.app.main --release -o <path>`. Use `blood guide` for
+  language/API reference. Pin `0.0.26`; upgrades are explicit tasks. Unit tests are colocated as
+  `*_tests.blood`; RPC contract fixtures live in `engine/tests/`.
+- **Swift (run in `apps/macos/`):** `swift build -c release`, `swift test`, focused
+  `swift test --filter <TestClass>`. Package is SwiftPM (`Bloodstream` + `BloodstreamTests`,
+  macOS 15, Swift 5 mode, AppKit/Carbon).
+- **Product scripts (run from repo root):**
+  `scripts/build_run.sh [--no-open]` (release engine + shell → signed `dist/Bloodstream.app`),
+  `scripts/smoke_rpc.sh` (release engine hello/ping/app query/unknown method),
+  `scripts/verify_state.sh` (open action → SQLite row → `kill -9` → restart survival,
+  `0700`/`0600`, product schema `1`),
+  `scripts/engine_contract_test.sh` (stdio JSON-RPC contract/concurrency/error survival),
+  `scripts/bench_v1_1.sh [snapshot|app|idle-app|soak|app-soak|clean]` (release benchmarks; run
+  when perf/lifecycle is affected, not in the normal edit loop; raw data goes to `.local/bench/`).
+- **CI/release workflows (convention — do not change casually):**
+  `.github/workflows/ci.yml` runs **only on pushes to `main` and manual `workflow_dispatch`**,
+  not on PR open/synchronize/commits; PRs are reviewed without per-commit CI runs, and CI runs
+  after merge. `.github/workflows/release.yml` triggers on pushes to `main` or `v*` tags, but the
+  `publish` job runs **only when the tag `v<engine/package.blood version>` exists and its commit
+  is merged into `main`**; it validates tag/version parity, runs the same tests/build/smoke
+  checks on the standard free `macos-15` arm64 runner (never larger/paid runners), uploads the
+  ad-hoc-signed app zip, and creates a GitHub release (prerelease if the version has a beta
+  suffix). Tags are created manually by the maintainer after merge/approval; never auto-create
+  tags or add `pull_request` triggers. Use `scripts/tag_release.sh [--dry-run]` to create and
+  push the annotated `v<version>` tag after checking clean `main`, version/Info.plist/CHANGELOG
+  parity, and tag absence; keep this convention aligned with `README.md`.
+- **Current state:** Phase 1 is in progress; V1.1 (search & launch apps product) provides the
+  app-only `apps/macos/` shell and `engine/` package with the "pulse / stream" visual foundation.
+  Calculator, settings, extensions, AI, and file search are not yet implemented in product paths;
+  `.local/spikes/` remains untouched historical Phase 0 evidence.
 
 ## Limits and do-not-touch
 
-- **Phase 0 only:** do not add product code to `apps/` or `engine/`; spike code lives in `.local/spikes/`.
-  Do not start Phase 1 features until H1–H5 are approved (or fallbacks accepted) and ADR-0006 is
-  decided — unless the user explicitly says so.
+- **Active slice only:** add product code to `apps/` and `engine/` only within the active
+  OpenSpec slice and ADR-0009 scope; do not introduce speculative ports, adapters, tables, or
+  later-phase features. `.local/spikes/` is historical and must stay local-only and untouched.
 - **Git:** repository initialized with `origin` → `fsjorgeluis/bloodstream` (public). Do not
   force-push. `.local/` (including `.local/spikes/`) is gitignored and must stay local-only.
 - **Never commit:** `.local/` (raw benchmarks, baselines, research), credentials, API keys, or
-  provider secrets. Never store or log credentials in app/engine code.
+  provider secrets. Never store or log credentials in app/engine code. Product build outputs
+  (`dist/`, `.build/`) are gitignored.
 - **Approval required:** new dependencies, schema/migrations, protocol methods or error codes,
   engine FFI, and scope beyond the active slice. `no unsafe`; engine FFI only with an ADR.
 - **Naming:** never mention third-party launcher names or "the reference app/product" in docs,
@@ -59,6 +79,7 @@ Xcode 27.0, macOS 15+ Apple Silicon target. There is no repo-wide lint/E2E harne
 
 - **Where docs go:** phases/gates/hypotheses → `docs/ROADMAP.md`; feature IDs/priority/status/NFRs
   → `docs/FEATURES.md`; architecture/protocol/data model/benchmark method → `docs/DESIGN.md`;
+  UI visual language/tokens/panel anatomy/UI copy/appearance → `docs/UI_DESIGN.md`;
   accepted decisions → `docs/adr/`; Phase 0 evidence → `docs/spikes/poc-report.md`; benchmark
   aggregates only (method + numbers + machine/versions) → `bench/results/YYYY-MM-DD-<topic>.md`;
   raw data → `.local/`. All docs are in English.
@@ -70,9 +91,14 @@ Xcode 27.0, macOS 15+ Apple Silicon target. There is no repo-wide lint/E2E harne
   The Swift shell is deliberately not hexagonal — don't add ceremony there.
 - **Lua extensions** are plugins, not ports/adapters: they run inside `LuaExtensionHost`; every
   host function passes its permission guard. No OS/file/network/FFI access or native binaries.
-- **Local data:** only under `~/Library/Application Support/Bloodstream/` (tests/spikes may set
-  `BLOODSTREAM_DATA_DIR`), directories `0700`, files `0600`; no network without explicit user
-  action. AI is optional: the app must work fully with no provider configured.
+  (Not part of the V1.1 product baseline; returns in Phase 3.)
+- **Local data:** only under `~/Library/Application Support/Bloodstream/` (tests/benchmarks may
+  set `BLOODSTREAM_DATA_DIR`), directories `0700`, files `0600`; product SQLite schema starts at
+  integer `meta.schema_version` `1` (`meta` + `usage` only in V1.1; independent of CalVer per
+  ADR-0010; reject newer schemas with stderr diagnostic and non-zero exit); no network without
+  explicit user action. AI is optional: the app must work fully with no provider configured.
+- **Product versioning:** full product version `2026.1231.0-beta.0` (UTC calendar `YYYY.MDD.P`,
+  beta suffix); `CFBundleShortVersionString` stays numeric `2026.1231.0` (ADR-0010).
 - **Slices:** follow the active slice ID and demo checklist in `docs/ROADMAP.md`; create only
   ports/adapters/packages/tables the slice uses. Copy existing patterns before abstracting; the
   active change's design/tasks win over speculative future needs.

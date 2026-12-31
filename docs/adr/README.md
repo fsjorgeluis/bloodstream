@@ -17,6 +17,7 @@ or typos).
 | [0007](0007-local-first-no-telemetry.md) | Local-first: no accounts, no cloud, no telemetry | Accepted | 2026-12-30 |
 | [0008](0008-hexagonal-architecture.md) | Hexagonal architecture (ports and adapters) for the Blood engine | Accepted | 2026-12-30 |
 | [0009](0009-vertical-slices.md) | Deliver in vertical slices (lego tower) | Accepted | 2026-12-30 |
+| [0010](0010-product-versioning-and-engine-layout.md) | Product versioning and single-package engine layout | Accepted | 2026-12-31 |
 
 ## When to create an ADR
 

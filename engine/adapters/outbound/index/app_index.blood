@@ -1,0 +1,120 @@
+namespace bloodstream_engine.adapters.outbound.index
+
+
+pub fn default_roots() -> Vec<str> needs { std.sys.Env } {
+    let roots: Vec<str> = []
+    roots.push("/Applications")
+    roots.push("/System/Applications")
+    if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() {
+        roots.push(std.path.join(home, "Applications"))
+    }
+    roots
+}
+
+pub fn scan_default() -> Vec<bloodstream_engine.core.domain.AppEntry> needs { std.sys.Env, std.sys.Fs } {
+    scan(default_roots())
+}
+
+pub fn scan(roots: [str]) -> Vec<bloodstream_engine.core.domain.AppEntry> needs { std.sys.Fs } {
+    let seen: Set<str> = Set.new()
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = []
+    for root in roots {
+        scan_dir(root, mut seen, mut entries)
+    }
+    entries
+}
+
+priv fn scan_dir(dir: str, mut seen: Set<str>, mut out: Vec<bloodstream_engine.core.domain.AppEntry>) needs { std.sys.Fs } {
+    let items = try { std.sys.Fs.list(dir)? } catch { e => { let _ = e; return } }
+    for item in items {
+        if item.hidden || item.name.starts_with(".") {
+            continue
+        }
+        if item.kind != .Dir {
+            continue
+        }
+        let child = std.path.join(dir, item.name)
+        if item.name.ends_with(".app") {
+            add_bundle(child, dir, item.name, mut seen, mut out)
+        } else {
+            scan_dir(child, mut seen, mut out)
+        }
+    }
+}
+
+priv fn add_bundle(
+    path: str,
+    parent_dir: str,
+    file_name: str,
+    mut seen: Set<str>,
+    mut out: Vec<bloodstream_engine.core.domain.AppEntry>,
+) needs { std.sys.Fs } {
+    let canonical = try { std.sys.Fs.resolve(path)? } catch { e => { let _ = e; path.clone() } }
+    if seen.contains(canonical) {
+        return
+    }
+    seen.insert(canonical.clone())
+    let title = if file_name.ends_with(".app") {
+        file_name[0..file_name.len() - 4].clone()
+    } else {
+        file_name.clone()
+    }
+    let subtitle: str = ""
+    if std.path.file_name_view(parent_dir) is .Some(name) {
+        subtitle = name.to_owned()
+    }
+    out.push(bloodstream_engine.core.domain.AppEntry {
+        id: "app:${canonical}",
+        kind: "app",
+        title,
+        subtitle,
+        path: canonical,
+        actions: ["open"],
+        default_action: "open",
+    })
+}
+
+struct CatalogState {
+    loaded: bool = false,
+    entries: Vec<bloodstream_engine.core.domain.AppEntry> = [],
+}
+
+/// Composition root adapter for the app catalog: scans the default roots once on first use and
+/// keeps the immutable result for the engine lifetime.
+pub layer IndexedCatalog(roots: Vec<str>): bloodstream_engine.core.ports.AppCatalog needs { std.sys.Fs } {
+    let state: std.sync.Shared<std.sync.Mutex<CatalogState>> =
+        std.sync.Shared.new_mutex(CatalogState {})
+
+    fn entries() -> Vec<bloodstream_engine.core.domain.AppEntry> {
+        std.sync.Shared.with_mutex<CatalogState, Vec<bloodstream_engine.core.domain.AppEntry>>(state, |mut current: CatalogState| -> Vec<bloodstream_engine.core.domain.AppEntry> {
+            if !current.loaded {
+                current.entries = scan(roots)
+                current.loaded = true
+            }
+            let out: Vec<bloodstream_engine.core.domain.AppEntry> = Vec.with_capacity(current.entries.len())
+            for entry in current.entries {
+                out.push(entry.clone())
+            }
+            out
+        })
+    }
+
+    fn lookup(id: str) -> Option<bloodstream_engine.core.domain.AppEntry> {
+        std.sync.Shared.with_mutex<CatalogState, Option<bloodstream_engine.core.domain.AppEntry>>(state, |mut current: CatalogState| -> Option<bloodstream_engine.core.domain.AppEntry> {
+            if !current.loaded {
+                current.entries = scan(roots)
+                current.loaded = true
+            }
+            for entry in current.entries {
+                if entry.id == id {
+                    return .Some(entry.clone())
+                }
+            }
+            .None
+        })
+    }
+
+    fn path_exists(path: str) -> bool {
+        try { std.sys.Fs.exists(path)? } catch { e => { let _ = e; false } }
+    }
+}

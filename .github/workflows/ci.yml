@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, test and package (macOS 15 arm64)
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      BLOOD_VERSION: "0.0.26"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon runner
+        run: |
+          uname -sm
+          test "$(uname -m)" = "arm64"
+
+      - name: Install pinned Blood toolchain
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${BLOOD_VERSION}"
+          echo "${HOME}/.blood/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.blood/bin/blood" --version
+
+      - name: Engine checks and tests
+        run: |
+          cd engine
+          blood check
+          blood test
+
+      - name: Swift release build and tests
+        run: |
+          cd apps/macos
+          swift build -c release
+          swift test
+
+      - name: Build and sign product bundle
+        run: scripts/build_run.sh --no-open
+
+      - name: Verify product bundle identity and size
+        run: |
+          set -euo pipefail
+          app="dist/Bloodstream.app"
+          test -x "${app}/Contents/MacOS/Bloodstream"
+          test -x "${app}/Contents/MacOS/bloodstream-engine"
+          codesign --verify --deep --strict "${app}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Contents/Info.plist")" = "com.bloodstream.app"
+          short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${app}/Contents/Info.plist")"
+          full_version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          echo "product version: ${full_version} (bundle: ${short_version})"
+          test "${full_version%%-*}" = "${short_version}"
+          size_kb="$(du -sk "${app}" | awk '{print $1}')"
+          echo "bundle size: ${size_kb} KiB"
+          test "${size_kb}" -le 20480
+
+      - name: Product RPC smoke and contract checks
+        run: |
+          scripts/smoke_rpc.sh
+          scripts/verify_state.sh
+          scripts/engine_contract_test.sh
+
+      - name: Zip release app artifact
+        run: |
+          set -euo pipefail
+          full_version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          ditto -c -k --sequesterRsrc --keepParent dist/Bloodstream.app "dist/Bloodstream-${full_version}.zip"
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bloodstream-macOS-arm64-${{ github.sha }}
+          path: dist/Bloodstream-*.zip
+          if-no-files-found: error
+          retention-days: 14

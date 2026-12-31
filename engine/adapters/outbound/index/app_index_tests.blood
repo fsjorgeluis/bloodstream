@@ -1,0 +1,82 @@
+namespace bloodstream_engine.adapters.outbound.index
+
+
+test "default roots cover Applications System Applications and home Applications" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/Users/example")
+        let roots = default_roots()
+        assert roots.len() == 3
+        assert roots[0] == "/Applications"
+        assert roots[1] == "/System/Applications"
+        assert roots[2] == "/Users/example/Applications"
+    }
+}
+
+test "scan discovers nested apps skips hidden symlinks and ignores missing roots" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-app-index", |root: str| -> bool {
+            let apps = std.path.join(root, "Applications")
+            let missing = std.path.join(root, "Missing")
+            let terminal = std.path.join(apps, "Terminal.app")
+            let utilities = std.path.join(apps, "Utilities")
+            let monitor = std.path.join(utilities, "Activity Monitor.app")
+            let hidden_dir = std.path.join(apps, ".hidden")
+            let hidden_app = std.path.join(hidden_dir, "Hidden.app")
+            let nested_contents = std.path.join(terminal, "Contents")
+            let link_app = std.path.join(apps, "Linked.app")
+            std.sys.Fs.make_dir_all(terminal)?
+            std.sys.Fs.make_dir_all(nested_contents)?
+            std.sys.Fs.make_dir_all(monitor)?
+            std.sys.Fs.make_dir_all(hidden_app)?
+            std.sys.Fs.symlink(terminal, link_app)?
+
+            let roots: Vec<str> = []
+            roots.push(apps.clone())
+            roots.push(missing)
+            roots.push(apps)
+            let entries = scan(roots)
+
+            let terminal_canonical = std.sys.Fs.resolve(terminal)?
+            let monitor_canonical = std.sys.Fs.resolve(monitor)?
+            let terminal_count: u64 = 0u64
+            let found_monitor = false
+            let found_hidden = false
+            let found_linked = false
+            for entry in entries {
+                if entry.path == terminal_canonical {
+                    terminal_count += 1
+                    assert entry.id == "app:${terminal_canonical}"
+                    assert entry.kind == "app"
+                    assert entry.title == "Terminal"
+                    assert entry.subtitle == "Applications"
+                    assert entry.path == terminal_canonical
+                    assert entry.actions.len() == 1 && entry.actions[0] == "open"
+                    assert entry.default_action == "open"
+                }
+                if entry.title == "Contents" || entry.title == "Hidden" {
+                    assert false
+                }
+                if entry.path == monitor_canonical {
+                    found_monitor = true
+                    assert entry.title == "Activity Monitor"
+                    assert entry.subtitle == "Utilities"
+                }
+                if entry.title == "Hidden" { found_hidden = true }
+                if entry.title == "Linked" { found_linked = true }
+            }
+            assert terminal_count == 1
+            assert found_monitor
+            assert !found_hidden
+            assert !found_linked
+            true
+        })?;
+        assert done
+    }
+}
+
+test "scan ignores missing roots without failing" {
+    provide { std.sys.Host } {
+        let entries = scan(["/definitely/missing/bloodstream-apps"])
+        assert entries.is_empty()
+    }
+}

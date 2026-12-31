@@ -1,0 +1,108 @@
+namespace bloodstream_engine.adapters.outbound.sqlite
+
+const DB_FILE: str = "bloodstream.db"
+const SCHEMA_VERSION: i64 = 1i64
+const SCHEMA_SQL: str = "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS usage(item_id TEXT PRIMARY KEY, last_used INTEGER NOT NULL, count INTEGER NOT NULL); INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1'); UPDATE meta SET value = '1' WHERE key = 'schema_version' AND CAST(value AS INTEGER) < 1;"
+const UPSERT_SQL: str = "INSERT INTO usage(item_id, last_used, count) VALUES(?, ?, 1) ON CONFLICT(item_id) DO UPDATE SET count = usage.count + 1, last_used = excluded.last_used"
+const META_EXISTS_SQL: str = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'"
+const SCHEMA_VERSION_SQL: str = "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'schema_version'"
+
+pub fn resolve_data_dir() -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var("BLOODSTREAM_DATA_DIR") is .Some(override_dir) && !override_dir.is_empty() {
+        return .Some(override_dir)
+    }
+    if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() {
+        return .Some(std.path.join(home, "Library/Application Support/Bloodstream"))
+    }
+    .None
+}
+
+pub fn db_path(data_dir: str) -> str {
+    std.path.join(data_dir, DB_FILE)
+}
+
+/// Reads an existing database's declared schema version without modifying the database.
+pub fn inspect_schema_version(data_dir: str) -> Option<i64> needs { std.sys.Fs } {
+    let path = db_path(data_dir)
+    if !(try { std.sys.Fs.exists(path)? } catch { e => { let _ = e; false } }) {
+        return .None
+    }
+    let db = try { bsqlite.Database.open(path)? } catch { e => { let _ = e; return .None } }
+    defer bsqlite.Database.close(move db)
+    let tables = try { db.query(META_EXISTS_SQL)? } catch { e => { let _ = e; return .None } }
+    if tables.len() == 0 {
+        return .None
+    }
+    let rows = try { db.query(SCHEMA_VERSION_SQL)? } catch { e => { let _ = e; return .None } }
+    if rows.len() == 0 {
+        return .None
+    }
+    let row = rows.get(0) ?? return .None
+    row.vals[0].as_i64()
+}
+
+pub fn initialize(data_dir: str) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
+    ensure_data_dir(data_dir)?
+    let path = db_path(data_dir)
+    let db = try { bsqlite.Database.open_rw(path)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    defer bsqlite.Database.close(move db)
+    // Reject a newer schema before creating or updating anything in an existing database.
+    let tables = try { db.query(META_EXISTS_SQL)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    if tables.len() > 0 {
+        let versions = try { db.query(SCHEMA_VERSION_SQL)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+        if versions.len() > 0 {
+            let row = versions.get(0) ?? fail bloodstream_engine.core.domain.StoreError {}
+            let existing = row.vals[0].as_i64() ?? 0i64
+            if existing > SCHEMA_VERSION {
+                fail bloodstream_engine.core.domain.StoreError {}
+            }
+        }
+    }
+    try { let _ = db.exec(SCHEMA_SQL)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    set_file_mode(path, 0o600)?
+}
+
+pub fn record_usage(data_dir: str, item_id: str) needs { std.sys.Fs, std.sys.Clock } fails { bloodstream_engine.core.domain.StoreError } {
+    let path = db_path(data_dir)
+    let now_ns = std.sys.Clock.wall().ns
+    let now_secs = now_ns / 1_000_000_000i64
+    let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(item_id), bsqlite.OwnedVal.Int(now_secs)]
+    let db = try { bsqlite.Database.open_rw(path)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    defer bsqlite.Database.close(move db)
+    try { let _ = db.exec_params(UPSERT_SQL, params)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+}
+
+priv fn ensure_data_dir(path: str) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
+    if path.is_empty() {
+        fail bloodstream_engine.core.domain.StoreError {}
+    }
+    if std.path.parent_view(path) is .Some(parent_view) && parent_view.len() > 0 {
+        let parent = parent_view.to_owned()
+        if !(try { std.sys.Fs.exists(parent)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }) {
+            try { std.sys.Fs.make_dir_all(parent)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+        }
+    }
+    if !(try { std.sys.Fs.exists(path)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }) {
+        try { std.sys.Fs.create_dir_mode(path, 0o700)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    }
+    let st = try { std.sys.Fs.lstat(path)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    if st.kind != .Dir {
+        fail bloodstream_engine.core.domain.StoreError {}
+    }
+}
+
+priv fn set_file_mode(path: str, mode: u32) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
+    let fd = try { std.sys.Fs.open(path, .ReadWrite)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    defer std.sys.Fs.close_quiet(move fd)
+    try { std.sys.set_file_mode(fd, mode)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+}
+
+pub layer SqliteUsageStore(data_dir: str): bloodstream_engine.core.ports.UsageStore needs { std.sys.Fs, std.sys.Clock } {
+    let write_lock: std.sync.Shared<std.sync.Mutex<u8>> = std.sync.Shared.new_mutex(0u8)
+
+    fn record(item_id: str) fails { bloodstream_engine.core.domain.StoreError } {
+        std.sync.Shared.with_mutex<u8, ()>(write_lock, |mut _state: u8| {
+            record_usage(data_dir, item_id)?
+        })
+    }
+}

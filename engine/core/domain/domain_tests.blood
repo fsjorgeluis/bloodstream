@@ -1,0 +1,122 @@
+namespace bloodstream_engine.core.domain
+
+priv fn entry(title: str, path: str) -> AppEntry {
+    AppEntry {
+        id: "app:$path".clone(),
+        kind: "app",
+        title: title.clone(),
+        subtitle: "Applications",
+        path: path.clone(),
+        actions: ["open"],
+        default_action: "open",
+    }
+}
+
+test "query policy trims and treats blank queries as empty" {
+    let scored: Vec<ScoredApp> = [ScoredApp { entry: entry("Terminal", "/Applications/Terminal.app"), score: 10 }]
+    assert finalize_query("", mut scored, .None).is_empty()
+    let scored_blank: Vec<ScoredApp> = [ScoredApp { entry: entry("Terminal", "/Applications/Terminal.app"), score: 10 }]
+    assert finalize_query("   \t ", mut scored_blank, .None).is_empty()
+}
+
+test "query policy sorts score desc then title case-insensitive asc then path asc" {
+    let scored: Vec<ScoredApp> = [
+        ScoredApp { entry: entry("beta", "/z/Beta.app"), score: 5 },
+        ScoredApp { entry: entry("Alpha", "/b/Alpha.app"), score: 5 },
+        ScoredApp { entry: entry("alpha", "/a/Alpha.app"), score: 5 },
+        ScoredApp { entry: entry("Top", "/t/Top.app"), score: 9 },
+        ScoredApp { entry: entry("Low", "/l/Low.app"), score: 1 },
+    ]
+    let results = finalize_query("a", mut scored, .None)
+    assert results.len() == 5
+    assert results[0].title == "Top"
+    assert results[1].path == "/a/Alpha.app"
+    assert results[2].path == "/b/Alpha.app"
+    assert results[3].title == "beta"
+    assert results[4].title == "Low"
+}
+
+test "query policy applies default cap 20 and honors a smaller limit" {
+    let scored: Vec<ScoredApp> = []
+    for i in 0..25u64 {
+        let path = "/Applications/App$i.app"
+        scored.push(ScoredApp { entry: entry("App$i", path), score: 100i64 - i.to_i64() })
+    }
+    assert finalize_query("app", mut scored, .None).len() == 20
+    let scored_two: Vec<ScoredApp> = []
+    for i in 0..25u64 {
+        let path = "/Applications/App$i.app"
+        scored_two.push(ScoredApp { entry: entry("App$i", path), score: 100i64 - i.to_i64() })
+    }
+    let limited = finalize_query("app", mut scored_two, .Some(3))
+    assert limited.len() == 3
+    assert limited[0].title == "App0"
+    assert limited[2].title == "App2"
+    let scored_cap: Vec<ScoredApp> = []
+    for i in 0..25u64 {
+        let path = "/Applications/App$i.app"
+        scored_cap.push(ScoredApp { entry: entry("App$i", path), score: 100i64 - i.to_i64() })
+    }
+    assert finalize_query("app", mut scored_cap, .Some(99)).len() == 20
+}
+
+test "query policy preserves result metadata" {
+    let scored: Vec<ScoredApp> = [ScoredApp {
+        entry: AppEntry {
+            id: "app:/System/Applications/Utilities/Terminal.app",
+            kind: "app",
+            title: "Terminal",
+            subtitle: "Utilities",
+            path: "/System/Applications/Utilities/Terminal.app",
+            actions: ["open"],
+            default_action: "open",
+        },
+        score: 42,
+    }]
+    let results = finalize_query("  term ", mut scored, .None)
+    assert results.len() == 1
+    assert results[0].id == "app:/System/Applications/Utilities/Terminal.app"
+    assert results[0].kind == "app"
+    assert results[0].title == "Terminal"
+    assert results[0].subtitle == "Utilities"
+    assert results[0].path == "/System/Applications/Utilities/Terminal.app"
+    assert results[0].score == 42
+    assert results[0].actions.len() == 1 && results[0].actions[0] == "open"
+    assert results[0].default_action == "open"
+}
+
+test "resolve_limit clamps to 1 through 20" {
+    assert resolve_limit(.None) == 20
+    assert resolve_limit(.Some(5)) == 5
+    assert resolve_limit(.Some(0)) == 1
+    assert resolve_limit(.Some(99)) == 20
+}
+
+test "usage record fields are available" {
+    let record = UsageRecord { item_id: "app:/Applications/Terminal.app", last_used: 123, count: 2 }
+    assert record.item_id == "app:/Applications/Terminal.app"
+    assert record.last_used == 123
+    assert record.count == 2
+}
+
+test "combined query ordering sorts by score title and id and caps at limit" {
+    let items: Vec<QueryResult> = [
+        QueryResult { id: "app:/z", kind: "app", title: "Same", subtitle: "Apps", path: "/z", score: 500, actions: ["open"], default_action: "open" },
+        QueryResult { id: "app:/a", kind: "app", title: "same", subtitle: "Apps", path: "/a", score: 500, actions: ["open"], default_action: "open" },
+        QueryResult { id: "app:/top", kind: "app", title: "Top", subtitle: "Apps", path: "/top", score: 900, actions: ["open"], default_action: "open" },
+    ]
+    let sorted = finalize_query_results("s", mut items, .None)
+    assert sorted.len() == 3
+    assert sorted[0].title == "Top"
+    assert sorted[1].id == "app:/a"
+    assert sorted[2].id == "app:/z"
+    let capped_items: Vec<QueryResult> = [
+        QueryResult { id: "a", kind: "app", title: "A", subtitle: "S", path: "/a", score: 10, actions: ["open"], default_action: "open" },
+        QueryResult { id: "b", kind: "app", title: "B", subtitle: "S", path: "/b", score: 9, actions: ["open"], default_action: "open" },
+    ]
+    assert finalize_query_results("a", mut capped_items, .Some(1)).len() == 1
+    let empty_checked: Vec<QueryResult> = [
+        QueryResult { id: "a", kind: "app", title: "A", subtitle: "S", path: "/a", score: 10, actions: ["open"], default_action: "open" },
+    ]
+    assert finalize_query_results("  ", mut empty_checked, .None).is_empty()
+}

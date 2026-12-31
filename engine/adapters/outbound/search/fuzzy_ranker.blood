@@ -1,0 +1,42 @@
+namespace bloodstream_engine.adapters.outbound.search
+
+
+pub fn score_entries(query: str, entries: Vec<bloodstream_engine.core.domain.AppEntry>) -> Vec<bloodstream_engine.core.domain.ScoredApp> {
+    let trimmed = bloodstream_engine.core.domain.trim_query(query)
+    if trimmed.is_empty() {
+        return []
+    }
+    let matcher = fuzzy.Matcher.new(.Insensitive)
+    let needle = std.bytes.of_str(trimmed)
+    let scored: Vec<bloodstream_engine.core.domain.ScoredApp> = []
+    for entry in entries {
+        if matcher.score_only(needle, entry.title) is .Some(score) {
+            scored.push(bloodstream_engine.core.domain.ScoredApp { entry: entry.clone(), score })
+        }
+    }
+    if scored.is_empty() {
+        return scored
+    }
+    let highest = scored[0].score
+    for item in scored {
+        if item.score > highest { highest = item.score }
+    }
+    let cutoff = if highest > 0 { (highest * 85) / 100 } else { highest }
+    // Suppress weak sparse subsequence matches (e.g. "cam" matching "Navicat Premium Lite")
+    // for multi-character queries while keeping short two-character queries responsive.
+    let absolute_floor: i64 = if trimmed.len() >= 3u64 { 60i64 } else { 0i64 }
+    let floor = if cutoff > absolute_floor { cutoff } else { absolute_floor }
+    let kept: Vec<bloodstream_engine.core.domain.ScoredApp> = []
+    for item in scored {
+        if item.score >= floor {
+            kept.push(item.clone())
+        }
+    }
+    kept
+}
+
+pub layer FuzzyRanker: bloodstream_engine.core.ports.Ranker {
+    fn score(query: str, entries: Vec<bloodstream_engine.core.domain.AppEntry>) -> Vec<bloodstream_engine.core.domain.ScoredApp> {
+        score_entries(query, entries)
+    }
+}

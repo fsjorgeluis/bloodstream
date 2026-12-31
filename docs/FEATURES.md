@@ -67,9 +67,9 @@ only when the slice's end-to-end human demo passes on `main`.
 | ID | Feature | Priority | Phase | Status | Notes |
 |----|---------|----------|-------|--------|-------|
 | L-01 | Configurable global hotkey (show/hide panel) | P0 | 1 | Proposed | Swift; validate `pkg/objc` only if used from Blood |
-| L-02 | Non-activating panel, multi-monitor and multi-Space | P0 | 1 | Proposed | `NSPanel`; must not steal focus from the active app. Phase 0 V0.1 spike human-verified the Swift/AppKit approach (ADR-0006, incl. Spaces/second monitor/VoiceOver); product promotion is V1.1 |
-| L-03 | Fuzzy search over apps and commands with ranking | P0 | 1 | Proposed | `pkg/fuzzy` + usage frequency + recency. V0.1 spike uses `pkg/fuzzy` with deterministic title ranking and relevance cutoff; usage-aware ranking is V1.5 |
-| L-04 | Launch apps and activate existing instance | P0 | 1 | Proposed | Icons via `NSWorkspace` in Swift. V0.1 spike opens/activates via `NSWorkspace` with cached icons; product promotion is V1.1 |
+| L-02 | Non-activating panel, multi-monitor and multi-Space | P0 | 1 | Done | **V1.1 product:** borderless non-activating `NSPanel` on the pointer display across Spaces/full-screen with focus restore and outside-click hide, styled with the "pulse / stream" tokens, vibrancy panel, flow hairline, selection rail, flow bar, and states from `docs/UI_DESIGN.md`; automatic light/dark + Reduce Motion/Transparency + accessibility labels. Accent/appearance settings UI is planned for V1.3 (settings) / V6.2 (themes & accessibility) |
+| L-03 | Fuzzy search over apps and commands with ranking | P0 | 1 | Done | **V1.1 product:** app-only `query` with `pkg/fuzzy`, deterministic score/title/path ordering, 85% relative cutoff, score floor 60 for 3+ chars, limit clamp 1..20, and app item shape. Usage-aware ranking is V1.5; extension command search returns in Phase 3 |
+| L-04 | Launch apps and activate existing instance | P0 | 1 | Done | **V1.1 product:** `action.run` open effect executed by the shell via `NSWorkspace` (activates existing instance), cached 28 pt icons, usage persisted in SQLite product schema `1` (`meta` + `usage`, `0700`/`0600`); usage does not alter ranking until V1.5 |
 | L-05 | Built-in commands (settings, quit, restart engine, reveal app…) | P0 | 1 | Proposed | |
 | L-06 | Adaptive ranking from usage history | P1 | 1–2 | Proposed | Frequency + recency weight, stored in SQLite |
 | L-07 | Aliases and keywords per command | P1 | 2 | Proposed | |
@@ -137,7 +137,7 @@ only when the slice's end-to-end human demo passes on `main`.
 | S-03 | Permission onboarding (Accessibility, Full Disk Access) | P1 | 2–6 | Proposed | Ask only when a feature is used; graceful degradation; full onboarding flow in V6.1 |
 | S-04 | Updater (Sparkle) | P1 | 6 | Proposed | |
 | S-05 | Developer ID signing + notarization | P1 | 6 | Proposed | |
-| S-06 | Light/dark theme and transparency | P2 | 6 | Proposed | |
+| S-06 | Light/dark theme and transparency | P2 | 6 | Proposed | V1.1 ships automatic light/dark tokens, Indigo default accent, and Reduce Transparency/Motion adaptation; accent/appearance settings UI (`Indigo`/`Neutral`/`System`, `System`/`Light`/`Dark`) is planned for V1.3/V6.2 |
 | S-07 | System actions (sleep, lock, empty trash, restart…) | P2 | 2 | Proposed | |
 | S-08 | Window management (move, maximize, snapping) | P3 | post-1.0 | Proposed | Requires Accessibility permission |
 | S-09 | Screenshots / OCR | P3 | post-1.0 | Proposed | Requires Screen Recording permission |
@@ -183,6 +183,17 @@ Full method/aggregates: `bench/results/2026-12-31-v0-2-lua-host.md`; interactive
 passed in `docs/spikes/poc-report.md`. Follow-up human observations fixed: sparse fuzzy app noise
 (`cam` → `Navicat Premium Lite`) now suppressed by an absolute score floor for 3+ char queries,
 and `Enter` activates the selected row when the results table has focus after `Tab`.
+
+**V1.1 measurement notes (release, reference machine):** RNF-01 panel show p95 `7.76 ms`
+(N=100); RNF-02 text-change→results p95 `13.49 ms` (N=100); RNF-03 `system.ping` p95 `0.036 ms`
+(p50 `0.023 ms` / p99 `0.051 ms`, N=100); RNF-04 engine ready `36.75 ms` / first frame
+`131.97 ms`; RNF-05 idle shell+engine `63.69 MiB` (app 49.97 + engine 13.72 MiB); RNF-06 idle
+CPU `0.030%` over 300 s; RNF-08 app `5600 KiB (5.47 MiB)`; RNF-12 `kill -9`/restart persistence
+and clean engine stop on quit verified; 600 s engine RPC soak `0 crashes / 0 protocol errors /
+0 stalls` over 46,472 requests (default 1 h soak configurable; full-hour run not completed in
+this session). Full method/aggregates:
+`bench/results/2026-12-31-v1-1-search-launch-apps.md`; interactive visual/VoiceOver sign-off
+remains a human checklist item (not executable in the non-interactive measurement session).
 
 ---
 

@@ -1,0 +1,138 @@
+namespace bloodstream_engine.adapters.outbound.sqlite
+
+test "data dir resolves default and BLOODSTREAM_DATA_DIR override" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/Users/example")
+        assert resolve_data_dir() is .Some
+        let default_dir = resolve_data_dir() ?? ""
+        assert default_dir == "/Users/example/Library/Application Support/Bloodstream"
+        std.sys.Env.Test.set("BLOODSTREAM_DATA_DIR", "/tmp/bs-override")
+        let override_dir = resolve_data_dir() ?? ""
+        assert override_dir == "/tmp/bs-override"
+        std.sys.Env.Test.unset("BLOODSTREAM_DATA_DIR")
+    }
+}
+
+test "sqlite store creates private db initializes product schema and upserts usage" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test } {
+        let done = std.test.with_temp_dir("bs-sqlite", |root: str| -> bool {
+            let data_dir = std.path.join(root, "data")
+            initialize(data_dir)?
+            let dir_stat = std.sys.Fs.stat(data_dir)?
+            assert (dir_stat.mode & 0o777u16) == 0o700u16
+            let path = db_path(data_dir)
+            let file_stat = std.sys.Fs.stat(path)?
+            assert (file_stat.mode & 0o777u16) == 0o600u16
+
+            let db = bsqlite.Database.open(path)?
+            defer bsqlite.Database.close(move db)
+            let meta = db.query("SELECT value FROM meta WHERE key = 'schema_version'")?
+            assert meta.len() == 1
+            let meta_row = meta.get(0) ?? return false
+            assert (meta_row.vals[0].as_str() ?? "") == "1"
+            let tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?
+            assert tables.len() == 2
+            let meta_table = tables.get(0) ?? return false
+            let usage_table = tables.get(1) ?? return false
+            assert (meta_table.vals[0].as_str() ?? "") == "meta"
+            assert (usage_table.vals[0].as_str() ?? "") == "usage"
+            let ext_table = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ext_storage'")?
+            assert ext_table.len() == 0
+
+            std.sys.Clock.Test.advance(std.time.seconds(100))
+            record_usage(data_dir, "app:/Applications/Terminal.app")?
+            std.sys.Clock.Test.advance(std.time.seconds(50))
+            record_usage(data_dir, "app:/Applications/Terminal.app")?
+            let rows = db.query("SELECT item_id, last_used, count FROM usage")?
+            assert rows.len() == 1
+            let row = rows.get(0) ?? return false
+            assert (row.vals[0].as_str() ?? "") == "app:/Applications/Terminal.app"
+            assert (row.vals[1].as_i64() ?? -1) == 150i64
+            assert (row.vals[2].as_i64() ?? -1) == 2i64
+
+            let second = db.query("SELECT last_used, count FROM usage WHERE item_id = 'app:/Applications/Terminal.app'")?
+            assert second.len() == 1
+            let second_row = second.get(0) ?? return false
+            assert (second_row.vals[0].as_i64() ?? -1) == 150i64
+            assert (second_row.vals[1].as_i64() ?? -1) == 2i64
+            true
+        })?;
+        assert done
+    }
+}
+
+test "sqlite initialize rejects a newer schema without modifying the database" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let done = std.test.with_temp_dir("bs-sqlite-newer", |root: str| -> bool {
+            let data_dir = std.path.join(root, "data")
+            std.sys.Fs.create_dir_mode(data_dir, 0o700)?
+            let path = db_path(data_dir)
+            let db = bsqlite.Database.open_rw(path)?
+            let created = try {
+                let _ = db.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE usage(item_id TEXT PRIMARY KEY, last_used INTEGER NOT NULL, count INTEGER NOT NULL); INSERT INTO meta(key, value) VALUES('schema_version', '2'); INSERT INTO usage(item_id, last_used, count) VALUES('app:/System/Applications/Calculator.app', 42, 7);")?
+                true
+            } catch {
+                _ => false
+            }
+            bsqlite.Database.close(move db)
+            assert created
+
+            assert inspect_schema_version(data_dir) == .Some(2)
+            let rejected = try {
+                let _ = initialize(data_dir)?
+                false
+            } catch {
+                _ => true
+            }
+            assert rejected
+            let check = bsqlite.Database.open(path)?
+            defer bsqlite.Database.close(move check)
+            let meta = check.query("SELECT value FROM meta WHERE key = 'schema_version'")?
+            assert meta.len() == 1
+            let meta_row = meta.get(0) ?? return false
+            assert (meta_row.vals[0].as_str() ?? "") == "2"
+            let usage = check.query("SELECT count FROM usage WHERE item_id = 'app:/System/Applications/Calculator.app'")?
+            assert usage.len() == 1
+            let usage_row = usage.get(0) ?? return false
+            assert (usage_row.vals[0].as_i64() ?? -1) == 7i64
+            assert inspect_schema_version(data_dir) == .Some(2)
+            true
+        })?;
+        assert done
+    }
+}
+
+test "sqlite store serializes concurrent writes" {
+    provide {
+        std.sys.SystemFs,
+        std.sys.SystemEnv,
+        std.sys.Clock.Live,
+        std.tasks.PoolTasks,
+    } {
+        let done = std.test.with_temp_dir("bs-sqlite-concurrent", |root: str| -> bool {
+            let data_dir = std.path.join(root, "data")
+            initialize(data_dir)?
+            provide { SqliteUsageStore(data_dir) } {
+                let outcomes = std.tasks.for_n_bounded<bool>(16u64, 4u64, |_i| -> bool {
+                    try {
+                        bloodstream_engine.core.ports.UsageStore.record("app:/Applications/Terminal.app")?
+                        true
+                    } catch { _ => false }
+                })
+                let successes = 0u64
+                for ok in outcomes {
+                    if ok { successes += 1u64 }
+                }
+                assert successes == 16u64
+            }
+            let db = bsqlite.Database.open(db_path(data_dir))?
+            defer bsqlite.Database.close(move db)
+            let rows = db.query("SELECT count FROM usage WHERE item_id = 'app:/Applications/Terminal.app'")?
+            assert rows.len() == 1
+            let row = rows.get(0) ?? return false
+            assert (row.vals[0].as_i64() ?? -1) == 16i64
+            true
+        })?;
+        assert done
+    }
+}

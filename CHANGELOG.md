@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 calendar versioning: `YYYY.MDD.P` for stable releases and `YYYY.MDD.P-beta.N` for betas. See
 [CONTRIBUTING.md](CONTRIBUTING.md#versioning-and-releases) for the version rules.
 
+## [2026.1231.0-beta.0] - 2026-12-31
+
+### Added
+
+- V1.1 product slice: app search and launch in `apps/macos/` (SwiftPM executable `Bloodstream`
+  with AppKit/Carbon, hotkey, panel, engine supervision) backed by a single hexagonal Blood
+  package in `engine/` (`bloodstream_engine`, Blood `0.0.26`, deps `fuzzy` + `bsqlite`).
+- Product RPC surface limited to `system.hello`, `system.ping`, `query`, and `action.run` with
+  `engineVersion` `2026.1231.0-beta.0`; app-only query items; product SQLite schema `1`
+  (`meta` + `usage`, `0700`/`0600`, newer schemas rejected); usage persistence and restart
+  supervision.
+- "Pulse / stream" visual foundation from `docs/UI_DESIGN.md`: semantic light/dark tokens,
+  vibrancy card, hero search field with pulse glyph, flow hairline, result rows with selection
+  rail, flow bar keycap hints, empty/no-results/engine-unavailable states, accessibility labels,
+  and Reduce Motion/Transparency adaptation.
+- Product packaging and scripts: `apps/macos/Resources/Info.plist` (`com.bloodstream.app`,
+  `CFBundleShortVersionString` `2026.1231.0`), release build/run/sign script
+  `scripts/build_run.sh`, `scripts/smoke_rpc.sh`, `scripts/verify_state.sh`,
+  `scripts/engine_contract_test.sh`, and product benchmark driver `scripts/bench_v1_1.sh`.
+- Engine RPC contract fixtures in `engine/tests/` and Swift tests for the engine client,
+  panel/session model, and token/state resolution; release measurements in
+  `bench/results/2026-12-31-v1-1-search-launch-apps.md`.
+- ADR-0010: single-package engine layout and UTC calendar product versioning; docs updates to
+  ROADMAP, FEATURES, DESIGN, UI_DESIGN, README, and AGENTS.
+
+### Changed
+
+- Promoted the validated Phase 0 V0.1 capability into product paths; `.local/spikes/` remains
+  local-only historical evidence.
+- Product search, panel, and RPC no longer include Lua extension commands/`extension.run` or
+  AI `ai.*` methods (they return `-32601` until Phase 3/4 product slices).
+
+### Removed
+
+- Phase 0 spike extension/AI requirements from the product V1.1 baseline; disposable spike code
+  stays under `.local/spikes/` and is not part of the product build.
+
 ## [Unreleased]
 
 ### Added

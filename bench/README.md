@@ -33,3 +33,16 @@ The harness grows only as slices need it (ADR-0009). Targets and method:
   stress across the V0.2 fixtures, and cold first-run latency across fresh engine launches.
 - Raw output goes to `.local/bench/v0-2-lua-host-*.jsonl`; committed aggregates live in
   `results/2026-12-31-v0-2-lua-host.md`.
+
+## V1.1 product harness
+
+- `v0_1_rpc_bench.swift` is reused as the generic NDJSON RPC benchmark/soak harness and compiled
+  by `scripts/bench_v1_1.sh` against the product release engine
+  (`.build/product/engine/bloodstream-engine`).
+- `scripts/bench_v1_1.sh` runs `snapshot`, `app` (`dist/Bloodstream.app` in benchmark mode),
+  `idle-app`, `soak`, `app-soak` (opt-in), and `clean`. Raw JSONL goes to `.local/bench/`;
+  committed aggregates live in `bench/results/YYYY-MM-DD-v1-1-search-launch-apps.md`.
+- App size (`du -sk dist/Bloodstream.app`) and persistence/permissions (`scripts/verify_state.sh`)
+  are measured alongside the harness; reference machine, macOS, Blood `0.0.26`, product version
+  `2026.1231.0-beta.0`, and release build mode are recorded in
+  `results/2026-12-31-v1-1-search-launch-apps.md`.

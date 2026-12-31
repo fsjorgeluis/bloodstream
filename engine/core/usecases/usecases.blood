@@ -1,0 +1,39 @@
+namespace bloodstream_engine.core.usecases
+
+pub fn query_apps(text: str, limit: Option<u64>) -> Vec<bloodstream_engine.core.domain.QueryResult>
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+    } {
+    let trimmed = bloodstream_engine.core.domain.trim_query(text)
+    if trimmed.is_empty() {
+        return []
+    }
+    let entries = bloodstream_engine.core.ports.AppCatalog.entries()
+    let scored = bloodstream_engine.core.ports.Ranker.score(trimmed, entries)
+    bloodstream_engine.core.domain.finalize_query(trimmed, mut scored, limit)
+}
+
+pub fn run_action(item_id: str, action: str) -> bloodstream_engine.core.domain.ActionOutcome
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.UsageStore,
+    }
+    fails { bloodstream_engine.core.domain.ActionError } {
+    if action != "open" {
+        fail .UnknownAction
+    }
+    let entry = match bloodstream_engine.core.ports.AppCatalog.lookup(item_id) {
+        .Some(entry) => entry,
+        .None => fail .AppNotFound,
+    }
+    if !bloodstream_engine.core.ports.AppCatalog.path_exists(entry.path) {
+        fail .AppNotFound
+    }
+    try {
+        bloodstream_engine.core.ports.UsageStore.record(item_id)?
+    } catch {
+        _ => fail .StorageFailure,
+    }
+    bloodstream_engine.core.domain.ActionOutcome { kind: "open", value: entry.path }
+}
