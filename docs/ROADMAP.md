@@ -115,7 +115,7 @@ completed with 0 failures (15,115 show/text cycles), persistence survived `kill 
 `0700`/`0600` permissions, and ADR-0006 moved to Accepted (Option A: Swift/AppKit). The
 human demo checklist passed completely, including `⌥Space`, focus return, Esc/outside
 click, accents/emoji/`⌘V`, no-results, ranked results/arrows/Enter, full-screen/Spaces/
-second monitor, VoiceOver, and Quit. V0.2 and V0.3 remain pending.
+second monitor, VoiceOver, and Quit. V0.3 remains pending.
 
 **V0.2 closing note (2026-12-31):** Complete. Implementation lives in the extended V0.1 spike
 (`.local/spikes/v0.1-walking-skeleton/`) plus fixtures/scripts/README in
