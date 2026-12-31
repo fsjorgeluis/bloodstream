@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose a new capability or improvement for Bloodstream.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing a feature, check the [roadmap](https://github.com/fsjorgeluis/bloodstream/blob/main/docs/ROADMAP.md)
+        and the [feature catalog](https://github.com/fsjorgeluis/bloodstream/blob/main/docs/FEATURES.md)
+        to see whether it is already planned or out of scope.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or need
+      description: What user problem would this solve? Describe the workflow, not just the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should Bloodstream do? Keep it focused on observable behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you considered.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Launcher and interface
+        - Productivity
+        - Lua extensions
+        - AI (optional, user-provided)
+        - File search and system
+        - Documentation or contributor experience
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, examples, related issues, or roadmap alignment.
+    validations:
+      required: false

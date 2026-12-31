@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Roadmap and current phase
+    url: https://github.com/fsjorgeluis/bloodstream/blob/main/docs/ROADMAP.md
+    about: Check what is planned and the active slice before proposing work.
+  - name: Feature catalog
+    url: https://github.com/fsjorgeluis/bloodstream/blob/main/docs/FEATURES.md
+    about: See which capabilities are planned, in progress, or out of scope.
+  - name: Design and architecture
+    url: https://github.com/fsjorgeluis/bloodstream/blob/main/docs/DESIGN.md
+    about: Architecture, protocol, data model, and extension API.
