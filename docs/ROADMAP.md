@@ -82,7 +82,7 @@ and lives in `.local/spikes/`.
 |--------|-------|----------------------|------------------------|--------------------------|
 | `[x]` | **V0.1 Walking skeleton: search & open apps** | Minimal `Bloodstream.app` (ad-hoc signed) with global hotkey, non-activating `NSPanel`, text input with IME/accents, results list with icons, and Enter to open an app. It spawns a Blood engine over JSON-RPC/NDJSON; engine scans `/Applications`, `/System/Applications`, `~/Applications`, ranks with `pkg/fuzzy`, answers `system.hello`/`system.ping`/`query`/`action.run`, persists minimal usage in `bsqlite`, and restarts on kill. | H1, H5; decides ADR-0006; calibrates RNF-01…RNF-05, RNF-12 | Human demo checklist passes on all Spaces/monitors; RPC round-trip ≤ 2 ms p95; hotkey→visible ≤ 50 ms p95; keypress→results ≤ 16 ms p95 on the real app set; 0 crashes in 1 h of scripted continuous queries; kill/restart keeps state; numbers recorded with machine/versions; ADR-0006 updated. Complete: implementation, tests, release measurements, soak, persistence verification, ADR-0006, and the full human checklist (including VoiceOver and second monitor) passed as recorded below. |
 | `[x]` | **V0.2 Lua host proof** | One-command runnable demo in `.local/spikes/` that loads fixture Lua scripts in `pkg/lua`, calls 2–3 host functions, denies access without permission, and cuts an infinite loop while the host stays alive. | H3 | Typical script ≤ 5 ms p95; permission denial demonstrated; infinite loop cut; supported subset documented (coroutines, `pcall`, metatables, string patterns); `blood test` green. Complete: warm `hello` p95 `0.812 ms`, `patterns` p95 `0.038 ms` (N=500); infinite cut max `1.589 ms` (N=20); 2,000-run stress final RSS `15.94 MiB`; Blood `61` tests and Swift `11` tests green; human checklist passed (follow-up fixes: fuzzy precision floor and Tab→results Enter activation); evidence in `bench/results/2026-12-31-v0-2-lua-host.md` and `poc-report.md`. |
-| `[ ]` | **V0.3 AI bridge proof** | One-command runnable demo in `.local/spikes/` that invokes two provider CLIs available on the machine (e.g. OpenCode and Gemini) with streaming, cancellation, timeout, model selection where exposed, plus a clean "no provider configured" state. **Partial (2026-12-31): engine bridge, OpenCode ACP adapter (live v2.6.7), and command-template adapter implemented and fixture-verified; no Swift/panel demo, human checklist, or second live provider yet — stays `[ ]`.** | H4 (partial) | ≥ 2 providers streaming and cancellable; timeout kills the request; no credentials stored or logged; exact CLI contracts and tested versions documented; works with no provider configured. Partial evidence: OpenCode live verified; command-template fixture-verified; no second live provider verified. |
+| `[~]` | **V0.3 AI bridge proof** | One-command runnable demo in `.local/spikes/` that invokes two provider CLIs available on the machine (e.g. OpenCode and Gemini) with streaming, cancellation, timeout, model selection where exposed, plus a clean "no provider configured" state. **Partial (2026-12-31): engine bridge, OpenCode ACP adapter (live v2.6.7), and command-template adapter implemented and fixture-verified; no Swift/panel demo, human checklist, or second live provider yet — stays `[~]` (not `[x]`).** | H4 (partial) | ≥ 2 providers streaming and cancellable; timeout kills the request; no credentials stored or logged; exact CLI contracts and tested versions documented; works with no provider configured. Partial evidence: OpenCode live verified; command-template fixture-verified; no second live provider verified. |
 
 **V0.1 human demo checklist** (the first thing a human can try):
 - Start the app and open the panel with the global hotkey.
@@ -137,15 +137,16 @@ for the Phase 0 exit gate.
 spike (`.local/spikes/v0.1-walking-skeleton/engine/`) plus local assets under
 `.local/spikes/v0.3-ai-bridge/`: optional read-only `ai.json`/`BLOODSTREAM_AI_CONFIG` provider
 configuration, provider discovery/selection, model listing/selection, OpenCode ACP adapter
-(test live-verified against OpenCode v2.6.7), generic command-template adapter (fixture-
+(live-verified against OpenCode v2.6.7), generic command-template adapter (fixture-
 verified), `ai.providers.list` / `ai.ask` / `ai.cancel` RPC with streaming notifications and
 error codes, concurrent asks, cancellation, configurable timeout with process-group cleanup,
 EOF/shutdown cancellation, and a clean zero-provider state. Blood `125` tests passed / `0`
 failed; `verify_v0_3.sh`, `smoke_rpc.sh`, and `demo_rpc_v0_2.sh` passed; live OpenCode check
-passed list/ask/cancel/model-selection/timeout/model-rejection outcomes. **V0.3 stays `[ ]`**
-and H4 remains pending because only OpenCode is live-verified (the second real provider and
-the AI panel UX/human demo are deferred; the command-template adapter is fixture-verified
-only). Evidence: `docs/spikes/poc-report.md`, `.local/spikes/v0.3-ai-bridge/README.md`.
+passed list/ask/cancel/model-selection/timeout/model-rejection outcomes. **V0.3 stays `[~]`
+(not `[x]`)** and H4 remains pending because only OpenCode is live-verified (the second real
+provider and the AI panel UX/human demo are deferred; the command-template adapter is
+fixture-verified only). Evidence: `docs/spikes/poc-report.md`,
+`.local/spikes/v0.3-ai-bridge/README.md`.
 
 **Deliverables:** `.local/spikes/` code for V0.1–V0.3, minimal reusable harness in `bench/`,
 `docs/spikes/poc-report.md`, ADR-0006 decided, ROADMAP/FEATURES updated with findings and revised
