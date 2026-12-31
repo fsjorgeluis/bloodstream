@@ -14,6 +14,9 @@ calendar versioning: `YYYY.MDD.P` for stable releases and `YYYY.MDD.P-beta.N` fo
   architecture decision records, and OpenSpec baseline specs.
 - JSON-RPC benchmark harness and V0.1 benchmark aggregate results.
 - Contribution workflow: pull request template, issue forms, contributing guide, and changelog.
+- V0.3 AI bridge proof documentation and the `v0-3-ai-bridge` OpenSpec change: engine/RPC AI
+  protocol additions, H4 accepted via the documented fallback, and the engine/RPC human demo
+  checklist evidence.
 
 ### Changed
 
