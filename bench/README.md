@@ -24,3 +24,12 @@ The harness grows only as slices need it (ADR-0009). Targets and method:
   errors, stalls, and latency percentiles.
 - Raw output goes to `.local/bench/*.jsonl`; committed aggregates for the slice live in
   `results/2026-12-30-v0-1-walking-skeleton.md`.
+
+## V0.2 harness
+
+- `v0_2_lua_bench.swift` — standalone Swift CLI compiled by
+  `.local/spikes/v0.2-lua-host/scripts/bench_v0_2.sh`; `run` measures warm `extension.run`
+  (`hello`, `patterns`), infinite-loop cut time, permission/sandbox checks, bounded-residency
+  stress across the V0.2 fixtures, and cold first-run latency across fresh engine launches.
+- Raw output goes to `.local/bench/v0-2-lua-host-*.jsonl`; committed aggregates live in
+  `results/2026-12-31-v0-2-lua-host.md`.

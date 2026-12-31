@@ -1,6 +1,6 @@
 # ROADMAP — Bloodstream
 
-> Last updated: 2026-12-30 · Status: draft v0.2 (vertical-slice delivery)
+> Last updated: 2026-12-31 · Status: draft v0.2 (vertical-slice delivery)
 > Related docs: [FEATURES.md](FEATURES.md) · [DESIGN.md](DESIGN.md) · [adr/](adr/README.md)
 
 ## Vision
@@ -81,7 +81,7 @@ and lives in `.local/spikes/`.
 | Status | Slice | Outcome / human demo | Hypotheses & decisions | Evidence / exit criteria |
 |--------|-------|----------------------|------------------------|--------------------------|
 | `[x]` | **V0.1 Walking skeleton: search & open apps** | Minimal `Bloodstream.app` (ad-hoc signed) with global hotkey, non-activating `NSPanel`, text input with IME/accents, results list with icons, and Enter to open an app. It spawns a Blood engine over JSON-RPC/NDJSON; engine scans `/Applications`, `/System/Applications`, `~/Applications`, ranks with `pkg/fuzzy`, answers `system.hello`/`system.ping`/`query`/`action.run`, persists minimal usage in `bsqlite`, and restarts on kill. | H1, H5; decides ADR-0006; calibrates RNF-01…RNF-05, RNF-12 | Human demo checklist passes on all Spaces/monitors; RPC round-trip ≤ 2 ms p95; hotkey→visible ≤ 50 ms p95; keypress→results ≤ 16 ms p95 on the real app set; 0 crashes in 1 h of scripted continuous queries; kill/restart keeps state; numbers recorded with machine/versions; ADR-0006 updated. Complete: implementation, tests, release measurements, soak, persistence verification, ADR-0006, and the full human checklist (including VoiceOver and second monitor) passed as recorded below. |
-| `[ ]` | **V0.2 Lua host proof** | One-command runnable demo in `.local/spikes/` that loads fixture Lua scripts in `pkg/lua`, calls 2–3 host functions, denies access without permission, and cuts an infinite loop while the host stays alive. | H3 | Typical script ≤ 5 ms p95; permission denial demonstrated; infinite loop cut; supported subset documented (coroutines, `pcall`, metatables, string patterns); `blood test` green. |
+| `[x]` | **V0.2 Lua host proof** | One-command runnable demo in `.local/spikes/` that loads fixture Lua scripts in `pkg/lua`, calls 2–3 host functions, denies access without permission, and cuts an infinite loop while the host stays alive. | H3 | Typical script ≤ 5 ms p95; permission denial demonstrated; infinite loop cut; supported subset documented (coroutines, `pcall`, metatables, string patterns); `blood test` green. Complete: warm `hello` p95 `0.812 ms`, `patterns` p95 `0.038 ms` (N=500); infinite cut max `1.589 ms` (N=20); 2,000-run stress final RSS `15.94 MiB`; Blood `61` tests and Swift `11` tests green; human checklist passed (follow-up fixes: fuzzy precision floor and Tab→results Enter activation); evidence in `bench/results/2026-12-31-v0-2-lua-host.md` and `poc-report.md`. |
 | `[ ]` | **V0.3 AI bridge proof** | One-command runnable demo in `.local/spikes/` that invokes two provider CLIs available on the machine (e.g. OpenCode and Gemini) with streaming, cancellation, timeout, model selection where exposed, plus a clean "no provider configured" state. | H4 | ≥ 2 providers streaming and cancellable; timeout kills the request; no credentials stored or logged; exact CLI contracts and tested versions documented; works with no provider configured. |
 
 **V0.1 human demo checklist** (the first thing a human can try):
@@ -115,7 +115,23 @@ completed with 0 failures (15,115 show/text cycles), persistence survived `kill 
 `0700`/`0600` permissions, and ADR-0006 moved to Accepted (Option A: Swift/AppKit). The
 human demo checklist passed completely, including `⌥Space`, focus return, Esc/outside
 click, accents/emoji/`⌘V`, no-results, ranked results/arrows/Enter, full-screen/Spaces/
-second monitor, VoiceOver, and Quit. V0.2 and V0.3 remain pending.
+second monitor, VoiceOver, and Quit. V0.3 remains pending.
+
+**V0.2 closing note (2026-12-31):** Complete. Implementation lives in the extended V0.1 spike
+(`.local/spikes/v0.1-walking-skeleton/`) plus fixtures/scripts/README in
+`.local/spikes/v0.2-lua-host/`, with the reusable harness in `bench/v0_2_lua_bench.swift`. H3
+passed: warm `hello` p95 `0.812 ms` and `patterns` p95 `0.038 ms` (N=500), infinite-loop cut max
+`1.589 ms` (N=20), permission/sandbox checks passed, bounded VM residency stress kept RSS bounded
+(final `15.94 MiB`) over 2,000 mixed runs, and per-extension SQLite storage survived `kill -9`.
+Blood `61` tests, Swift `11` tests, `smoke_rpc.sh`, `demo_rpc_v0_2.sh`, `verify_state.sh`, and
+`demo_v0_2.sh --no-open` passed; V0.1 regression targets stayed green. The interactive human
+demo checklist passed (including VoiceOver and V0.1 search/open); two observations were fixed
+afterward (sparse fuzzy app matches like `cam` → `Navicat Premium Lite` suppressed by a score
+floor for 3+ char queries; `Enter` now activates the selected row when focus is in the results
+table after `Tab`). Q2 is resolved (synchronous host functions, `loading` + later-event async
+model, deterministic limits + host-call deadline checks, no coroutines). Evidence:
+`bench/results/2026-12-31-v0-2-lua-host.md` and `docs/spikes/poc-report.md`. V0.3 remains pending
+for the Phase 0 exit gate.
 
 **Deliverables:** `.local/spikes/` code for V0.1–V0.3, minimal reusable harness in `bench/`,
 `docs/spikes/poc-report.md`, ADR-0006 decided, ROADMAP/FEATURES updated with findings and revised

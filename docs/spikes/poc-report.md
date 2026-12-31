@@ -1,9 +1,10 @@
 # Phase 0 Proof-of-Concept Report — Bloodstream
 
-> Last updated: 2026-12-31 · Status: V0.1 complete (automated + human checklist); V0.2 and V0.3 pending
+> Last updated: 2026-12-31 · Status: V0.1 complete (automated + human checklist); V0.2 complete (automated + release measurements + human checklist); V0.3 pending
 > Method and raw-data rules: [DESIGN.md §10](../DESIGN.md#10-performance-and-measurement) and
 > [ROADMAP.md](../ROADMAP.md). Raw JSONL stays in `.local/bench/` (ignored); committed
-> aggregates live in [`bench/results/2026-12-30-v0-1-walking-skeleton.md`](../../bench/results/2026-12-30-v0-1-walking-skeleton.md).
+> aggregates live in [`bench/results/2026-12-30-v0-1-walking-skeleton.md`](../../bench/results/2026-12-30-v0-1-walking-skeleton.md)
+> and [`bench/results/2026-12-31-v0-2-lua-host.md`](../../bench/results/2026-12-31-v0-2-lua-host.md).
 
 ## Reference machine and versions
 
@@ -86,7 +87,77 @@ The documented H2 fallback is accepted for V0.1: all macOS integration lives in 
 shell and the Blood engine remains portable with zero FFI. An optional `pkg/objc`/`pkg/watch`
 smoke check is not required for the Phase 0 gate and was not run.
 
+## V0.2 Lua Host Proof
+
+**Scope:** V0.1 spike extended in place with manifest-driven fixture extensions under
+`.local/spikes/v0.2-lua-host/`, `pkg/lua` 0.0.26 VMs in the hexagonal engine
+(`FileExtensionCatalog`, `LuaExtensionHost`, `SqliteExtensionStorage`), `bs.*` host API with
+permission checks, deterministic step/depth/table/memory limits plus host-call wall-clock
+deadline checks, bounded per-extension VM residency (LRU/TTL + `Vm.collect()`), per-extension
+SQLite `ext_storage` isolation (additive schema version 2), extension command search results,
+`extension.run` RPC (`-32010`..`-32013`, storage failures as `-32603`), and panel
+rendering/effects/errors in the Swift shell. All slice code stays under `.local/spikes/`; no
+product paths were changed.
+
+### Evidence table
+
+| Hypothesis / requirement | Criterion | V0.2 measurement / evidence (release build) | Verdict |
+|---------------------------|-----------|---------------------------------------------|---------|
+| **H3 — `pkg/lua` runtime** | 3+ fixture scripts; host functions; permissions; limits; typical script ≤ 5 ms p95; infinite loop cut; permission denial; `blood test` green | Warm `hello` (storage get/set + log + toast + list view) p50 `0.602 ms` / p95 `0.812 ms` / p99 `0.907 ms` / max `1.595 ms`; warm `patterns` p50 `0.030 ms` / p95 `0.038 ms`; infinite-loop cut p50 `0.746 ms` / max `1.589 ms` (N=20); permission/sandbox checks pass; **61 Blood tests passed / 0 failed**; `bench/results/2026-12-31-v0-2-lua-host.md` | Pass |
+| **RNF-07 — Lua command latency** | Warm typical command p95 ≤ 5 ms; bounded by limits | Both typical fixtures far below budget (p95 `0.812 ms` and `0.038 ms`); cold first run measured separately (`p50 5.582 ms`, `p95 6.073 ms`; one launch outlier `56.679 ms`); deterministic limits cut infinite loop in max `1.589 ms` | Pass |
+| **RNF-10 — Extension isolation** | No OS/file/network access without permission; failure never takes down engine | `os`/`io`/`require`/`loadstring` unavailable (`-32011`); denied storage/clipboard/toast return `-32010` with no side effects/effects; storage failure returns `-32603` with no effects even when `pcall`-caught; engine stays alive and answers `system.ping`/`query` during/after infinite loop, sandbox, and crash; 2,000-run mixed stress kept engine RSS bounded (final `15.94 MiB`) | Pass |
+| **Q2 — coroutines / async / wall-clock timeout** | Determine `pkg/lua` async support and timeout model | `pkg/lua` 0.0.26 supports core Lua 5.1, closures, metatables (not `__gc`/`__mode`), `pcall`/`xpcall`, string patterns/`table`/`math`/`bit`; no coroutines/reentrant host suspend. Host functions are synchronous; async is modeled as a `loading` view plus a later host event (deferred past V0.2). No wall-clock preemption inside a single `Vm.run`; runaway code is bounded deterministically by steps/depth/tables/memory plus wall-clock deadline checks between host calls (`RUN_DEADLINE_MS=100`), raising uncatchable `EXT_LIMIT_EXCEEDED`. | Resolved |
+| **Storage / persistence** | Per-extension isolation; survives kill -9/restart; `0700`/`0600` | `ext_storage(ext_id, key, value)` additive schema v2 migration test; isolation, restart, permission tests green; `demo_rpc_v0_2.sh` verified `hello` count 3 and `copy` count 2 after `kill -9` + restart; dir `0700`, DB `0600` | Pass |
+| **V0.1 regression** | Earlier slice still works | Release rebuild + ad-hoc sign passed; `bench_v0_1.sh snapshot`: ping p95 `0.0356 ms`, burst `64/64`, idle RSS `15.27 MiB`/`0.000%` CPU; `bench_v0_1.sh app`: show p95 `7.55 ms`, text p95 `12.83 ms`, first frame `151.42 ms`; `verify_state.sh`: usage row survived kill/restart, `0700`/`0600`; Swift **11 tests passed / 0 failed** | Pass (automated + human; human confirmation and follow-up fixes recorded in the checklist section below) |
+
+### Resolved Q2 (V0.2)
+
+`pkg/lua` 0.0.26 is a pure-Blood Lua 5.1 VM with no coroutines, no `setfenv`/`getfenv`, no
+userdata/weak tables/finalizers, and no `io`/`os`/`debug`/`package`/`dofile`/`loadfile`/`load`/
+`loadstring`/`require`. Host calls are synchronous (no suspend/resume inside a host function), so
+async work is modeled as a `loading` view plus a later host event (`ext.event`, deferred beyond
+V0.2). There is no wall-clock preemption inside a single run: limits are deterministic
+(`MAX_STEPS=200_000`, `MAX_DEPTH=80`, `MAX_TABLES=4_096`, `MAX_MEM_BYTES=8_388_608`) and a wall-clock
+deadline (`RUN_DEADLINE_MS=100`) is checked at host-call boundaries with an injectable clock,
+raising uncatchable `lua.Error { kind: .Limit }`. The supported subset, host API, permissions, and
+the V0.2 limitation that fixture manifests are treated as granted are documented in
+`.local/spikes/v0.2-lua-host/README.md`.
+
+### Human demo checklist results
+
+The automated checks and engine-level scripted demo passed (`demo_rpc_v0_2.sh`, `smoke_rpc.sh`,
+`verify_state.sh`, `demo_v0_2.sh --no-open`; Blood `61` tests passed / `0` failed; Swift `11` tests
+passed / `0` failed). The interactive panel/VoiceOver checklist from
+`.local/spikes/v0.2-lua-host/README.md` was executed by the user on the reference machine and
+passed; two observations were reported and fixed afterward (see notes):
+
+| Checklist item | Result | Notes |
+|----------------|--------|-------|
+| Install and build (`demo_v0_2.sh --no-open`) | Pass (human + automated) | Release engine + Swift shell built, app assembled/ad-hoc signed, six fixtures installed under `BLOODSTREAM_DATA_DIR/extensions` with `0700` dirs; fixed macOS Bash 3.2 empty-array `set -u` failure in `demo_v0_2.sh`. |
+| Search/run `hello` (toast + list view) | Pass (human + automated) | Human verified search/run, toast and list row. |
+| `copy` clipboard effect | Pass (human + automated) | Human verified clipboard effect; engine returns ordered `clipboard.write` effect. |
+| Storage count persistence across restart | Pass (human + automated) | Human verified persistence across restart; `demo_rpc_v0_2.sh` also verified count 1→2, `kill -9`, restart → 3. |
+| Storage isolation between `hello`/`copy` | Pass (human + automated) | Human verified independent counts; SQLite isolation tests + RPC demo (`hello` count 3 vs `copy` count 2). |
+| `denied` permission error | Pass (human + automated) | Human verified readable inline permission error; `denied/denied` → `-32010 EXT_PERMISSION_DENIED`. |
+| `sandbox` script error | Pass (human + automated) | Human verified readable inline script error; `denied/sandbox` → `-32011 EXT_SCRIPT_ERROR`. |
+| `infinite` cut + panel still works | Pass (human + automated) | Human verified quick limit error and panel still queries; cut max `1.589 ms`; concurrent ping/query answered. |
+| `patterns` text view | Pass (human + automated) | Human verified text view; RPC returns expected text. |
+| `crash` script error | Pass (human + automated) | Human verified readable error and later commands still work; `crash` → `-32011`. |
+| Keyboard/UI regression + V0.1 search/open | Pass (human + automated) with follow-up fixes | Human verified V0.1 search/open and panel behavior. Observations fixed after the run: (1) app fuzzy ranking precision — added an absolute score floor (`60` for queries of 3+ chars) so sparse subsequence noise like `cam` → `Navicat Premium Lite` is suppressed while `term`/`cal` rankings remain; (2) pressing `Tab` to move focus to results then `Enter` did nothing — added `ResultsTableView` handling Return/keypad Enter to activate the selected row. |
+| VoiceOver announces extension content | Pass (human) | Human verified VoiceOver with extension command row, toast/view, and inline error accessibility labels/roles. |
+
+### Notes from the human run
+
+- `cam` previously returned `Navicat Premium Lite` (a sparse subsequence match scoring 53). The
+  ranker now applies an absolute floor of 60 for queries of 3+ characters on top of the existing
+  85%-of-best cutoff; `cam` returns no results, while `term`/`cal` rank unchanged. This is a
+  V0.1-spike precision bugfix recorded here and covered by `fuzzy_ranker_tests.blood`.
+- After `Tab` moved first responder from the search field to the results table, arrows worked but
+  `Enter` did not invoke the selected row. `ResultsTableView` now routes Return and keypad Enter to
+  `activateSelected()` so both app and extension rows activate from the table as well as the
+  search field.
+
 ### Pending Phase 0 work
 
-- **V0.2 Lua host proof** — pending (H3).
+- **V0.2 Lua host proof** — complete (automated + human checklist; H3 Pass).
 - **V0.3 AI bridge proof** — pending (H4).

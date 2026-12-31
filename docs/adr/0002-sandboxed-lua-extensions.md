@@ -1,6 +1,6 @@
 # ADR-0002 — Sandboxed Lua extensions with a declarative API
 
-- **Status:** Accepted (subject to validation of H3 in Phase 0)
+- **Status:** Accepted (H3 validated in V0.2, 2026-12-31)
 - **Date:** 2026-12-30
 - **Phase:** 0 (validation) / 3 (implementation)
 - **Related:** [DESIGN.md §7](../DESIGN.md#7-lua-extensions), [FEATURES.md](../FEATURES.md)
@@ -57,3 +57,13 @@ Bloodstream extensions are **folders with `manifest.json` + Lua scripts** execut
   script ≤ 5 ms p95; infinite loop cut; access without permission denied.
 - If `pkg/lua` lacks what is needed: restrict the API to the viable subset, contribute fixes
   upstream, or as a last resort switch the host to C liblua behind the same API (new ADR).
+- **Validation evidence (V0.2, 2026-12-31):** Passed. `pkg/lua` 0.0.26 ran the sandboxed manifest
+  fixtures with host functions behind permission checks, deterministic step/depth/table/memory
+  limits, and host-call wall-clock deadline checks; warm `hello` p95 `0.812 ms`, warm `patterns`
+  p95 `0.038 ms` (N=500), infinite-loop cut max `1.589 ms` (N=20), permission/sandbox error checks
+  passed, and 2,000 mixed runs across six fixtures kept engine RSS bounded (final `15.94 MiB`). Resolved Q2:
+  `pkg/lua` has no coroutines/reentrant host calls; host functions are synchronous, async is a
+  `loading` view plus a later host event (deferred beyond V0.2), and wall-clock deadlines are
+  checked between host calls without preempting a single VM run. The viable subset and V0.2
+  manifest-grant limitation are documented in `.local/spikes/v0.2-lua-host/README.md`; no H3
+  fallback is required. Full measurements: `bench/results/2026-12-31-v0-2-lua-host.md`.
