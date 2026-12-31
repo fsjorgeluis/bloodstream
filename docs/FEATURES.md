@@ -171,13 +171,13 @@ same machine in V0.1 and refined per slice. Measurement method in
 | RNF-11 | Platform | macOS 15+ Apple Silicon (Intel best-effort, post-1.0) | V1.1 |
 | RNF-12 | Reliability | Automatic engine restart; no loss of history or settings | V0.1 / V1.1 |
 
-**V0.2 measurement notes (release, reference machine):** RNF-07 — warm `hello` p95 `0.748 ms`
-(p50 `0.584 ms`) and warm `patterns` p95 `0.042 ms` (`N=500`), well under the `≤ 5 ms` budget;
-infinite-loop cut max `0.828 ms` (`N=20`); cold first run supporting data p50 `5.702 ms` / p95
-`6.292 ms` (one launch outlier `265.019 ms`). RNF-10 — permission denial, sandbox globals,
+**V0.2 measurement notes (release, reference machine):** RNF-07 — warm `hello` p95 `0.812 ms`
+(p50 `0.602 ms`) and warm `patterns` p95 `0.038 ms` (`N=500`), well under the `≤ 5 ms` budget;
+infinite-loop cut max `1.589 ms` (`N=20`); cold first run supporting data p50 `5.582 ms` / p95
+`6.073 ms` (one launch outlier `56.679 ms`). RNF-10 — permission denial, sandbox globals,
 `pcall`-uncatchable limits/deadline, storage-failure fatality, and concurrent ping/query during an
 in-flight extension run covered by Blood tests; 2,000 mixed fixture runs kept engine RSS bounded
-(`15.72 → 15.81 MiB`). V0.1 regression: RPC ping p95 `0.0356 ms`, panel show p95 `7.55 ms`,
+(final `15.94 MiB`). V0.1 regression: RPC ping p95 `0.0356 ms`, panel show p95 `7.55 ms`,
 text-change→results p95 `12.83 ms`, first frame `151.42 ms`, usage persistence after `kill -9`.
 Full method/aggregates: `bench/results/2026-12-31-v0-2-lua-host.md`; interactive human checklist
 passed in `docs/spikes/poc-report.md`. Follow-up human observations fixed: sparse fuzzy app noise

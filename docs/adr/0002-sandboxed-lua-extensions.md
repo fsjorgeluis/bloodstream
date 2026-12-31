@@ -59,9 +59,9 @@ Bloodstream extensions are **folders with `manifest.json` + Lua scripts** execut
   upstream, or as a last resort switch the host to C liblua behind the same API (new ADR).
 - **Validation evidence (V0.2, 2026-12-31):** Passed. `pkg/lua` 0.0.26 ran the sandboxed manifest
   fixtures with host functions behind permission checks, deterministic step/depth/table/memory
-  limits, and host-call wall-clock deadline checks; warm `hello` p95 `0.748 ms`, warm `patterns`
-  p95 `0.042 ms` (N=500), infinite-loop cut max `0.828 ms` (N=20), permission/sandbox error checks
-  passed, and 2,000 mixed runs across six fixtures kept engine RSS bounded (+0.09 MiB). Resolved Q2:
+  limits, and host-call wall-clock deadline checks; warm `hello` p95 `0.812 ms`, warm `patterns`
+  p95 `0.038 ms` (N=500), infinite-loop cut max `1.589 ms` (N=20), permission/sandbox error checks
+  passed, and 2,000 mixed runs across six fixtures kept engine RSS bounded (final `15.94 MiB`). Resolved Q2:
   `pkg/lua` has no coroutines/reentrant host calls; host functions are synchronous, async is a
   `loading` view plus a later host event (deferred beyond V0.2), and wall-clock deadlines are
   checked between host calls without preempting a single VM run. The viable subset and V0.2

@@ -124,7 +124,7 @@ final class EngineProcess {
     func closeStdin() {
         if !stdinClosed {
             stdinClosed = true
-            Darwin.close(stdinFd)
+            try? stdinPipe.fileHandleForWriting.close()
         }
     }
 
@@ -279,18 +279,20 @@ func runAll(options: [String: String]) throws -> Int32 {
     print(String(format: "hello_ready_ms=%.3f", Double(helloNs) / 1e6))
 
     var nextId = 2
-    let warmup = try extensionRun(engine, id: nextId, extensionId: "com.bloodstream.fixtures.hello", commandId: "hello")
-    nextId += 1
-    guard hasResult(warmup.response) else {
-        fputs("warmup extension.run hello failed: \(warmup.response)\n", stderr)
-        return 1
-    }
-    raw.write(["type": "warmup", "latency_ns": warmup.latencyNs])
 
     for (target, ext, cmd) in [
         ("hello", "com.bloodstream.fixtures.hello", "hello"),
         ("patterns", "com.bloodstream.fixtures.patterns", "patterns"),
     ] {
+        // Discard one warmup run per target so lazy VM/chunk creation is not sampled.
+        let warmup = try extensionRun(engine, id: nextId, extensionId: ext, commandId: cmd)
+        nextId += 1
+        guard hasResult(warmup.response) else {
+            fputs("warmup extension.run \(target) failed: \(warmup.response)\n", stderr)
+            return 1
+        }
+        raw.write(["type": "warmup", "target": target, "latency_ns": warmup.latencyNs])
+
         var samples: [UInt64] = []
         for i in 0..<warmN {
             let id = nextId
