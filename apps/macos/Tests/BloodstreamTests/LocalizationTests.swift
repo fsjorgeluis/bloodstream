@@ -50,6 +50,44 @@ final class LocalizationTests: XCTestCase {
         )
     }
 
+    func testChineseScriptTagsMapToRegionLocalizations() throws {
+        guard FileManager.default.fileExists(atPath: "/System/Applications/Calculator.app") else {
+            throw XCTSkip("macOS system apps not available")
+        }
+        XCTAssertEqual(
+            LocalizedAppName.resolve(
+                bundlePath: "/System/Applications/Calculator.app",
+                fallback: "Calculator",
+                preferredLanguages: ["zh-Hans-CN"]
+            ),
+            "计算器"
+        )
+        XCTAssertEqual(
+            LocalizedAppName.resolve(
+                bundlePath: "/System/Applications/Calculator.app",
+                fallback: "Calculator",
+                preferredLanguages: ["zh-Hant-TW"]
+            ),
+            "計算機"
+        )
+        XCTAssertEqual(
+            LocalizedAppName.resolve(
+                bundlePath: "/System/Applications/Calculator.app",
+                fallback: "Calculator",
+                preferredLanguages: ["zh-Hans"]
+            ),
+            "计算器"
+        )
+        XCTAssertEqual(
+            LocalizedAppName.resolve(
+                bundlePath: "/System/Applications/Calculator.app",
+                fallback: "Calculator",
+                preferredLanguages: ["zh-Hant"]
+            ),
+            "計算機"
+        )
+    }
+
     func testStringsAndFallbackResolve() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("bs-localization-strings-\(UUID().uuidString)")
         let resources = root.appendingPathComponent("Contents/Resources", isDirectory: true)

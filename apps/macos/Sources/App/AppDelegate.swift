@@ -39,9 +39,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.panelController?.handleHotkey(timestamp: timestamp)
         }
         hotkeyManager = hotkey
-        _ = hotkey.register()
+        if !hotkey.register() {
+            DispatchQueue.main.async { [weak self] in
+                self?.showHotkeyRegistrationFailure()
+            }
+        }
 
         client.start()
+    }
+
+    private func showHotkeyRegistrationFailure() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Bloodstream"
+        alert.informativeText = "Could not register the global hotkey (⌥Space). Another application may already be using it. Use the menu bar icon to show the panel."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     private func setupStatusItem() {

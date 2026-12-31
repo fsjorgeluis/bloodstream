@@ -64,9 +64,24 @@ case "$mode" in
       cat "$tmp_data/stderr.log" >&2 || true
       exit 1
     fi
-    python3 - "$out" <<'PY'
+    python3 - "$out" "$runs" <<'PY'
 import json, sys
-records = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
+out_path, expected_runs = sys.argv[1], int(sys.argv[2])
+records = [json.loads(line) for line in open(out_path, encoding="utf-8") if line.strip()]
+done = [r for r in records if r.get("type") == "done"]
+if len(done) != 1:
+    print(f"panel benchmark invalid: expected exactly 1 done record, got {len(done)}", file=sys.stderr)
+    sys.exit(1)
+done_record = done[0]
+failures = int(done_record.get("failures", -1))
+iterations = int(done_record.get("iterations", -1))
+texts = [r for r in records if r.get("type") == "text"]
+if failures != 0 or iterations != expected_runs or len(texts) != expected_runs:
+    print(
+        f"panel benchmark failed: failures={failures} iterations={iterations}/{expected_runs} texts={len(texts)}/{expected_runs}",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 for kind in ("show", "text"):
     values = sorted(r["latency_ns"] for r in records if r.get("type") == kind)
     if values:

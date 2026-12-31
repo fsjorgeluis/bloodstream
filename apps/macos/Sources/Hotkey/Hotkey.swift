@@ -33,7 +33,10 @@ final class HotkeyManager {
             userData,
             &handlerRef
         )
-        guard installStatus == noErr else { return false }
+        guard installStatus == noErr else {
+            handlerRef = nil
+            return false
+        }
 
         let hotKeyID = EventHotKeyID(signature: OSType(0x4253484B), id: 1)
         let status = RegisterEventHotKey(
@@ -44,7 +47,15 @@ final class HotkeyManager {
             0,
             &hotKeyRef
         )
-        return status == noErr
+        if status != noErr {
+            hotKeyRef = nil
+            if let handlerRef {
+                RemoveEventHandler(handlerRef)
+                self.handlerRef = nil
+            }
+            return false
+        }
+        return true
     }
 
     func unregister() {

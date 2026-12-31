@@ -6,10 +6,8 @@ repo="$(cd "$here/.." && pwd)"
 engine_dir="$repo/engine"
 engine_bin="$repo/.build/product/engine/bloodstream-engine"
 
-if [[ ! -x "$engine_bin" ]]; then
-  mkdir -p "$(dirname "$engine_bin")"
-  (cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine_bin" >/dev/null)
-fi
+mkdir -p "$(dirname "$engine_bin")"
+(cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine_bin" >/dev/null)
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-engine-contract.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT

@@ -54,13 +54,48 @@ enum LocalizedAppName {
 
     private static func languageCandidates(_ preferredLanguages: [String]) -> [String] {
         var candidates: [String] = []
+        func add(_ value: String) {
+            let normalized = value.replacingOccurrences(of: "-", with: "_")
+            guard !normalized.isEmpty else { return }
+            if !candidates.contains(where: { $0.lowercased() == normalized.lowercased() }) {
+                candidates.append(normalized)
+            }
+        }
+
         for language in preferredLanguages {
             let normalized = language.replacingOccurrences(of: "-", with: "_")
-            if !candidates.contains(normalized) { candidates.append(normalized) }
-            let base = normalized.split(separator: "_").first.map(String.init) ?? normalized
-            if !base.isEmpty && !candidates.contains(base) { candidates.append(base) }
+            let parts = normalized.split(separator: "_").map(String.init)
+            guard let base = parts.first, !base.isEmpty else { continue }
+            add(normalized)
+
+            var script: String?
+            var region: String?
+            for part in parts.dropFirst() {
+                if part.count == 4 && part.allSatisfy({ $0.isLetter }) {
+                    script = part
+                } else if (part.count == 2 && part.allSatisfy({ $0.isLetter }))
+                    || (part.count == 3 && part.allSatisfy({ $0.isNumber })) {
+                    if region == nil { region = part }
+                }
+            }
+
+            if let script {
+                add("\(base)_\(script)")
+                if let region { add("\(base)_\(region)") }
+                switch script.lowercased() {
+                case "hans":
+                    for mapped in ["CN", "SG"] { add("\(base)_\(mapped)") }
+                case "hant":
+                    for mapped in ["TW", "HK", "MO"] { add("\(base)_\(mapped)") }
+                default:
+                    break
+                }
+            } else if let region {
+                add("\(base)_\(region)")
+            }
+            add(base)
         }
-        if !candidates.contains("en") { candidates.append("en") }
+        add("en")
         return candidates
     }
 

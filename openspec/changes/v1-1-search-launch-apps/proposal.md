@@ -42,8 +42,8 @@ product packaging, tests, measurements, and documentation.
   engine client, panel/session model, and shell behavior.
 - Re-point the reusable `bench/` harness to the product build and re-record release-build
   measurements for the affected NFRs in `bench/results/`.
-- Update `docs/ROADMAP.md` (mark V1.1 done, Phase 1 in progress), `docs/FEATURES.md`
-  (L-02, L-03, L-04 statuses), `docs/DESIGN.md` (final package layout/versioning/schema details),
+- Update `docs/ROADMAP.md` (keep V1.1 in progress with automated-complete/human-signoff-pending notes until the human demo and visual sign-off pass, Phase 1 in progress), `docs/FEATURES.md`
+  (L-02, L-03, L-04 statuses reflecting automated-complete/human-signoff-pending), `docs/DESIGN.md` (final package layout/versioning/schema details),
   `README.md`, `AGENTS.md` current-state notes, and `CHANGELOG.md`.
 - Leave `.local/spikes/` untouched as local-only historical evidence; all Phase 0 demo scripts and
   evidence remain in `.local/` and are not committed.

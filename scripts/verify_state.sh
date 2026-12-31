@@ -31,10 +31,8 @@ if [[ "${1:-}" == "--inspect-default" ]]; then
   exit 0
 fi
 
-if [[ ! -x "$engine_bin" ]]; then
-  mkdir -p "$(dirname "$engine_bin")"
-  (cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine_bin")
-fi
+mkdir -p "$(dirname "$engine_bin")"
+(cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine_bin" >/dev/null)
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-verify-state.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT

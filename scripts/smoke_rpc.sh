@@ -6,10 +6,8 @@ repo="$(cd "$here/.." && pwd)"
 engine_dir="$repo/engine"
 engine="$repo/.build/product/engine/bloodstream-engine"
 
-if [[ ! -x "$engine" ]]; then
-  mkdir -p "$(dirname "$engine")"
-  (cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine" >/dev/null)
-fi
+mkdir -p "$(dirname "$engine")"
+(cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine" >/dev/null)
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-rpc-smoke.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
