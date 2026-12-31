@@ -528,6 +528,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
             guard let self else { return event }
+            guard !self.isPresentingAlert else { return event }
             if self.panel.isVisible && event.window !== self.panel {
                 self.hidePanel(restoreFocus: false)
             }
@@ -537,7 +538,8 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
             DispatchQueue.main.async {
-                self?.hidePanel(restoreFocus: false)
+                guard let self, !self.isPresentingAlert else { return }
+                self.hidePanel(restoreFocus: false)
             }
         }) {
             eventMonitors.append(global)

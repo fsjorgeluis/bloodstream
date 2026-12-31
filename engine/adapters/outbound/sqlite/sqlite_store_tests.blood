@@ -61,6 +61,22 @@ test "sqlite store creates private db initializes product schema and upserts usa
     }
 }
 
+test "sqlite initialize tightens existing data directory and database permissions" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let done = std.test.with_temp_dir("bs-sqlite-existing-mode", |root: str| -> bool {
+            let data_dir = std.path.join(root, "data")
+            std.sys.Fs.create_dir_mode(data_dir, 0o755)?
+            initialize(data_dir)?
+            let dir_stat = std.sys.Fs.stat(data_dir)?
+            assert (dir_stat.mode & 0o777u16) == 0o700u16
+            let file_stat = std.sys.Fs.stat(db_path(data_dir))?
+            assert (file_stat.mode & 0o777u16) == 0o600u16
+            true
+        })?;
+        assert done
+    }
+}
+
 test "sqlite initialize rejects a newer schema without modifying the database" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
         let done = std.test.with_temp_dir("bs-sqlite-newer", |root: str| -> bool {

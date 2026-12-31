@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 enum EngineError: Error, Equatable {
     case engineNotFound(path: String)
@@ -199,6 +200,9 @@ final class EngineClient {
         let stdinPipe = Pipe()
         let outPipe = Pipe()
         let errPipe = Pipe()
+        // Writing to a pipe whose engine reader has closed must fail with EPIPE instead of
+        // raising SIGPIPE and terminating the shell process.
+        _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         proc.standardInput = stdinPipe
         proc.standardOutput = outPipe
         proc.standardError = errPipe
@@ -284,8 +288,7 @@ final class EngineClient {
         do {
             try stdinPipe.fileHandleForWriting.write(contentsOf: line)
         } catch {
-            pending.removeValue(forKey: id)
-            completion(.failure(.launchFailed(error.localizedDescription)))
+            failAllPending(.launchFailed(error.localizedDescription))
         }
     }
 

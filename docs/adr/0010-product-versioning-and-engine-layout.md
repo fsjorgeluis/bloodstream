@@ -87,9 +87,11 @@ database or use `BLOODSTREAM_DATA_DIR`.
 - **Negative / costs:** the dependency rule is enforced by review rather than the compiler; each
   release day needs a new numeric bundle version; the old spike database must be deleted or
   overridden by developers moving to the product engine.
-- **Things to keep in mind:** update `CFBundleShortVersionString` and `CFBundleVersion` with the
-  full beta version; keep `package.lock` pinned to Blood `0.0.26`; do not add unused adapters or
-  dependencies before their slice.
+- **Things to keep in mind:** set `CFBundleShortVersionString` to the numeric `YYYY.MDD.P`
+  portion and `CFBundleVersion` to the numeric build value; the full beta version stays in
+  `engine/package.blood`, `system.hello`, `CHANGELOG.md`, and the release tag. Keep
+  `package.lock` pinned to Blood `0.0.26`; do not add unused adapters or dependencies before
+  their slice.
 
 ## Validation
 

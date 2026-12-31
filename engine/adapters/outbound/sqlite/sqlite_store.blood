@@ -44,6 +44,7 @@ pub fn inspect_schema_version(data_dir: str) -> Option<i64> needs { std.sys.Fs }
 pub fn initialize(data_dir: str) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
     ensure_data_dir(data_dir)?
     let path = db_path(data_dir)
+    ensure_db_file(path)?
     let db = try { bsqlite.Database.open_rw(path)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
     defer bsqlite.Database.close(move db)
     // Reject a newer schema before creating or updating anything in an existing database.
@@ -89,6 +90,16 @@ priv fn ensure_data_dir(path: str) needs { std.sys.Fs } fails { bloodstream_engi
     if st.kind != .Dir {
         fail bloodstream_engine.core.domain.StoreError {}
     }
+    // Enforce private permissions even when the data directory already existed.
+    let dir_fd = try { std.sys.Fs.open(path, .Read)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    defer std.sys.Fs.close_quiet(move dir_fd)
+    try { std.sys.set_file_mode(dir_fd, 0o700)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+}
+
+priv fn ensure_db_file(path: str) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
+    let fd = try { std.sys.Fs.open(path, .ReadWriteCreate)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
+    defer std.sys.Fs.close_quiet(move fd)
+    try { std.sys.set_file_mode(fd, 0o600)? } catch { e => { let _ = e; fail bloodstream_engine.core.domain.StoreError {} } }
 }
 
 priv fn set_file_mode(path: str, mode: u32) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
