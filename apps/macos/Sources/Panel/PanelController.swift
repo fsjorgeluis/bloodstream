@@ -14,7 +14,9 @@ final class PanelWindow: NSPanel {
     /// Non-activating status apps have no visible Edit menu, so perform standard text-editing
     /// key equivalents directly on the panel's field editor.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let modifiers = event.modifierFlags
+            .intersection(.deviceIndependentFlagsMask)
+            .subtracting([.capsLock, .numericPad, .function, .help])
         if modifiers == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
             let action: Selector?
             switch key {

@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
 engine_dir="$repo/engine"
-engine_bin="$repo/.build/engine/bloodstream-engine"
+engine_bin="$repo/.build/product/engine/bloodstream-engine"
 
 if [[ ! -x "$engine_bin" ]]; then
   mkdir -p "$(dirname "$engine_bin")"

@@ -26,9 +26,7 @@ build_harness() {
 }
 
 ensure_app() {
-  if [[ ! -x "$app/Contents/MacOS/Bloodstream" || ! -x "$app/Contents/MacOS/bloodstream-engine" ]]; then
-    "$here/build_run.sh" --no-open >/dev/null
-  fi
+  "$here/build_run.sh" --no-open >/dev/null
 }
 
 stamp="$(date +%Y%m%d-%H%M%S)"
@@ -37,7 +35,7 @@ case "$mode" in
   snapshot)
     idle_wait="${IDLE_WAIT:-2}"
     out="$raw_dir/rpc-snapshot-$stamp.jsonl"
-    [[ -x "$engine_bin" ]] || build_engine
+    build_engine
     build_harness
     "$harness" snapshot --engine "$engine_bin" --out "$out" --n "${PING_COUNT:-100}" --idle-wait "$idle_wait" --burst "${BURST_COUNT:-64}"
     echo "raw: $out"
@@ -45,7 +43,7 @@ case "$mode" in
   soak)
     duration="${SOAK_SECONDS:-3600}"
     out="$raw_dir/rpc-soak-$stamp.jsonl"
-    [[ -x "$engine_bin" ]] || build_engine
+    build_engine
     build_harness
     "$harness" soak --engine "$engine_bin" --out "$out" --duration "$duration" --batch "${SOAK_BATCH:-8}" --interval-ms "${SOAK_INTERVAL_MS:-100}" --stall-ms "${STALL_MS:-1000}"
     echo "raw: $out"
@@ -199,7 +197,7 @@ PY
     echo "raw: $out"
     ;;
   clean)
-    rm -rf "$repo/.build/product/bench" "$repo/.build/product/engine"
+    rm -rf "$repo/.build/product/bench" "$repo/.build/product/engine" "$repo/dist/Bloodstream.app"
     ;;
   *)
     echo "usage: $0 [snapshot|soak|app|app-soak|idle-app|clean]" >&2

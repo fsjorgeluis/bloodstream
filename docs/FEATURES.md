@@ -188,7 +188,7 @@ and `Enter` activates the selected row when the results table has focus after `T
 (N=100); RNF-02 text-change→results p95 `13.49 ms` (N=100); RNF-03 `system.ping` p95 `0.036 ms`
 (p50 `0.023 ms` / p99 `0.051 ms`, N=100); RNF-04 engine ready `36.75 ms` / first frame
 `131.97 ms`; RNF-05 idle shell+engine `63.69 MiB` (app 49.97 + engine 13.72 MiB); RNF-06 idle
-CPU `0.030%` over 300 s; RNF-08 app `5600 KiB (5.47 MiB)`; RNF-12 `kill -9`/restart persistence
+CPU `0.030%` over 300 s; RNF-08 app `6012 KiB (5.87 MiB)`; RNF-12 `kill -9`/restart persistence
 and clean engine stop on quit verified; 600 s engine RPC soak `0 crashes / 0 protocol errors /
 0 stalls` over 46,472 requests (default 1 h soak configurable; full-hour run not completed in
 this session). Full method/aggregates:
