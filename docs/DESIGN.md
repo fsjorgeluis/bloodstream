@@ -298,7 +298,8 @@ V0.3 spike additions (protocol version remains `1`, `engineVersion` `0.3.0-spike
   inherited untouched; no prompt/response/secret/provider stderr logging or persistence; no AI
   SQLite tables or history in this slice. **Tested contracts:** OpenCode v2.6.7 (macOS arm64,
   live check) and local deterministic fixtures for both adapters; command-template has no live
-  second provider yet. **Limitations:** availability means executable present (not authenticated
+  second provider yet (H4 accepted via documented fallback). **Limitations:** availability means
+  executable present (not authenticated
   or network-ready); model listing spawns a short ACP process; abrupt `SIGKILL`/power loss may
   leave an own-group provider child; only engine/RPC surface exists (no Swift panel/AI UX,
   settings screen, history/context, MCP, or `ai.ask` Lua host function yet).
@@ -466,14 +467,16 @@ Rules:
 - **Adding a provider**: implement one adapter module and test it with the contract fixtures; no
   other component changes.
 
-**V0.3 spike implementation (partial, 2026-12-31):** The engine-side bridge lives in the
-disposable V0.1 spike (`.local/spikes/v0.1-walking-skeleton/engine/src/`) with hexagonal
-domain/ports/usecases and adapters (`ai_config`, `command_template_provider`,
+**V0.3 spike implementation (complete via H4 fallback, 2026-12-31):** The engine-side bridge
+lives in the disposable V0.1 spike (`.local/spikes/v0.1-walking-skeleton/engine/src/`) with
+hexagonal domain/ports/usecases and adapters (`ai_config`, `command_template_provider`,
 `opencode_provider`, `ai_provider_bridge`); RPC adds the V0.3 methods/notifications above without
-changing the Swift shell. Command-template and OpenCode adapters are engine-verified (see §6);
-product paths (`apps/`, `engine/`) are unchanged. The live check is partial H4 evidence only:
-OpenCode v2.6.7 is the sole real provider verified, the command-template adapter is
-fixture-verified, and the panel AI UX/settings/history/context/Lua `ai.ask` remain deferred.
+changing the Swift shell. Command-template and OpenCode adapters are engine-verified (see §6) and
+the engine/RPC human demo checklist (`demo_v0_3.sh`, 7/7 checks) passed; product paths (`apps/`,
+`engine/`) are unchanged. H4 was accepted via its documented fallback: OpenCode v2.6.7 is the
+sole real provider verified, the command-template adapter is fixture-verified, no second real
+provider is available yet, and the panel AI UX/settings/history/context/Lua `ai.ask` remain
+deferred to Phase 4.
 
 ## 9. Permissions and security
 

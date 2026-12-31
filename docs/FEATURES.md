@@ -122,8 +122,8 @@ only when the slice's end-to-end human demo passes on `main`.
 | A-05 | Host function `ai.ask` for Lua extensions | P2 | 4 | Proposed | Permission `ai.provider` + confirmation |
 | A-06 | MCP client for user-configured servers (`pkg/mcp`) | P2 | 4+ | Proposed | Optional |
 | A-07 | Bloodstream MCP server so AI tools can use its commands | P3 | post-1.0 | Proposed | |
-| A-08 | Built-in provider adapters: OpenCode, Claude, Gemini, plus generic command template | P1 | 4 | In progress | **V0.3 partial evidence (2026-12-31):** engine bridge + OpenCode ACP adapter (live-verified with OpenCode v2.6.7) + generic command-template adapter (fixture-verified); Claude/Gemini adapters, settings UI, and second live provider still pending. Detect locally installed tools; pin/test known versions |
-| A-09 | Disabled state and guidance when no provider is configured | P1 | 4 | Proposed | Pending: V0.3 proves the engine clean zero-provider state; AI commands/guidance UI is not implemented yet. AI commands hidden or explanatory; app unaffected |
+| A-08 | Built-in provider adapters: OpenCode, Claude, Gemini, plus generic command template | P1 | 4 | In progress | **V0.3 complete via H4 fallback (2026-12-31):** engine bridge + OpenCode ACP adapter (live-verified with OpenCode v2.6.7) + generic command-template adapter (fixture-verified); Claude/Gemini adapters, settings UI, and second real provider deferred; H4 accepted via documented fallback. Detect locally installed tools; pin/test known versions |
+| A-09 | Disabled state and guidance when no provider is configured | P1 | 4 | Proposed | Pending: V0.3 (via H4 fallback) proves the engine clean zero-provider state; AI commands/guidance UI is not implemented yet. AI commands hidden or explanatory; app unaffected |
 | A-10 | Voice dictation | P3 | — | Descoped (v1) | High permission/cost; revisit post-1.0 |
 | A-11 | Local AI models managed by Bloodstream | No | — | Descoped (v1) | May be used through a configured provider that supports them |
 | A-12 | Agents and scheduled automations | P3 | post-1.0 | Proposed | |

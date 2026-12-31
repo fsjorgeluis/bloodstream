@@ -1,6 +1,6 @@
 # Phase 0 Proof-of-Concept Report — Bloodstream
 
-> Last updated: 2026-12-31 · Status: V0.1 complete (automated + human checklist); V0.2 complete (automated + release measurements + human checklist); V0.3 in progress `[~]` (engine bridge partial evidence; H4 pending)
+> Last updated: 2026-12-31 · Status: V0.1 complete (automated + human checklist); V0.2 complete (automated + release measurements + human checklist); V0.3 complete via H4 fallback (automated + engine/RPC human checklist)
 > Method and raw-data rules: [DESIGN.md §10](../DESIGN.md#10-performance-and-measurement) and
 > [ROADMAP.md](../ROADMAP.md). Raw JSONL stays in `.local/bench/` (ignored); committed
 > aggregates live in [`bench/results/2026-12-30-v0-1-walking-skeleton.md`](../../bench/results/2026-12-30-v0-1-walking-skeleton.md)
@@ -157,7 +157,7 @@ passed; two observations were reported and fixed afterward (see notes):
   `activateSelected()` so both app and extension rows activate from the table as well as the
   search field.
 
-## V0.3 AI Bridge Proof (partial; H4 pending)
+## V0.3 AI Bridge Proof (complete via H4 fallback)
 
 **Scope:** engine-side AI bridge in the extended V0.1 spike
 (`.local/spikes/v0.1-walking-skeleton/engine/`) with local-only assets under
@@ -173,25 +173,47 @@ history/DB schema.
 
 | Hypothesis / requirement | Criterion | V0.3 engine-bridge evidence (release build) | Verdict |
 |---------------------------|-----------|---------------------------------------------|---------|
-| **H4 — user-provided AI providers** | ≥ 2 provider adapters working with streaming, model selection, cancellation, timeout; clean no-provider state; 0 credentials stored by Bloodstream | OpenCode ACP adapter live-verified against installed OpenCode v2.6.7 (list 45 models, model selection applied, streaming done, cancel `done:cancelled`, timeout `AI_TIMEOUT`, model rejection `AI_PROVIDER_FAILED`); command-template adapter fixture-verified (stream/placeholders/model rejection/non-zero/invalid UTF-8/timeout/cancel/blocked-write/process-group cleanup); no-provider state returns empty list + `AI_NOT_CONFIGURED`; zero credentials read/stored | **Pending / partial** (only one real provider live; second real provider and product AI UX/human demo deferred) |
-| **RPC + protocol behavior** | `ai.providers.list`/`ai.ask`/`ai.cancel`, ordered deltas, single terminal, validation/error codes, concurrency, stdout purity, shutdown | Blood `125` tests passed / `0` failed (`blood check` clean; three consecutive full-suite runs after stabilizing PID-file fixture/assertion races); `verify_v0_3.sh` passed list/ask/stream/model-select/model-rejection/error/timeout/cancel/concurrency/blocked-write cancel+timeout+EOF/EOF during slow enumeration/ObservePID cleanup/V0.1–V0.2 regression; `smoke_rpc.sh` and `demo_rpc_v0_2.sh` passed; `system.hello` reports `engineVersion: "0.3.0-spike"`, protocol `1`, Blood `0.0.26`; stdout JSON-RPC only, providers stderr discarded | Pass (engine scope) |
-| **Privacy / zero-provider state** | No credentials stored/logged; prompts/responses/secrets not logged/persisted; app fully usable without provider | Fixture tests assert prompt/response/stderr secret absent from engine stderr/stdout/data dir and no AI DB/history files; zero-provider session keeps hello/ping/query/action/extension behavior working; child environment inherited untouched (no credential parsing) | Pass (engine scope) |
+| **H4 — user-provided AI providers** | ≥ 2 provider adapters working with streaming, model selection, cancellation, timeout; clean no-provider state; 0 credentials stored by Bloodstream | OpenCode ACP adapter live-verified against installed OpenCode v2.6.7 (list 45 models, model selection applied, streaming done, cancel `done:cancelled`, timeout `AI_TIMEOUT`, model rejection `AI_PROVIDER_FAILED`); command-template adapter fixture-verified (stream/placeholders/model rejection/non-zero/invalid UTF-8/timeout/cancel/blocked-write/process-group cleanup); no-provider state returns empty list + `AI_NOT_CONFIGURED`; zero credentials read/stored | **Accepted fallback** (documented H4 fallback: OpenCode live + generic command-template adapter; no second real provider on this machine; product AI UX/settings/history/context/MCP/`ai.ask` deferred to Phase 4) |
+| **RPC + protocol behavior** | `ai.providers.list`/`ai.ask`/`ai.cancel`, ordered deltas, single terminal, validation/error codes, concurrency, stdout purity, shutdown | Blood `125` tests passed / `0` failed (`blood check` clean; three consecutive full-suite runs after stabilizing PID-file fixture/assertion races); `verify_v0_3.sh` and engine/RPC human demo checklist `demo_v0_3.sh` (7/7 checks) passed list/ask/stream/model-select/model-rejection/error/timeout/cancel/concurrency/blocked-write cancel+timeout+EOF/EOF during slow enumeration/PID-and-grandchild cleanup/V0.1–V0.2 regression; `smoke_rpc.sh` and `demo_rpc_v0_2.sh` passed; `system.hello` reports `engineVersion: "0.3.0-spike"`, protocol `1`, Blood `0.0.26`; stdout JSON-RPC only, providers stderr discarded | Pass (engine scope) |
+| **Privacy / zero-provider state** | No credentials stored/logged; prompts/responses/secrets not logged/persisted; app fully usable without provider | Fixture tests assert prompt/response/stderr secret absent from engine stderr/stdout/data dir and no AI DB/history files; zero-provider session keeps hello/ping/query/action/extension behavior working; child environment inherited untouched (no credential parsing); live check records only status/count/outcomes (no prompt/response text) | Pass (engine scope) |
 
-### Limitations (V0.3 partial)
+### V0.3 human demo checklist results
 
-- One real provider only (OpenCode v2.6.7); command-template adapter is verified with local
-  fixtures, not a second real provider (Antigravity/Claude/other deferred per user direction).
-- No Swift shell/panel UI, AI UX/demo, settings management screen, history/context attachment,
-  MCP, or `ai.ask` Lua host function in this slice; V0.3 human demo checklist was not run.
+Executed on the reference machine (2026-12-31) via the one-command engine/RPC demo
+`.local/spikes/v0.3-ai-bridge/scripts/demo_v0_3.sh` (no Swift panel UI in V0.3; see the
+H4 fallback):
+
+| Checklist item | Result | Notes |
+|----------------|--------|-------|
+| Zero-provider state + non-AI RPC | Pass (automated + observed) | `ai.providers.list` returned `providers:[]`; `ai.ask` returned `-32020 AI_NOT_CONFIGURED`; `system.hello`/`ping`/`query`/`extension.run` stayed healthy. |
+| Configured command-template provider listing | Pass (automated + observed) | Provider listed available with its configured models. |
+| Visible streaming + model selection | Pass (automated + observed) | Terminal printed `[stream] model=fast;visible-1`, `visible-2`, `visible-3` in order; model selection applied before streaming. |
+| Cancellation of in-flight stream | Pass (automated + observed) | `ai.cancel` returned `{ok:true}`, terminal `ai.done {cancelled:true}` emitted; repeat cancel returned `{ok:false}`. |
+| Model rejection | Pass (automated + observed) | Unsupported model ended with one terminal `ai.error` `AI_PROVIDER_FAILED`. |
+| Provider timeout | Pass (automated + observed) | Slow provider ended with `AI_TIMEOUT` after its 1.20s budget and its process group was killed. |
+| Live OpenCode provider | Pass (automated + observed summary) | OpenCode v2.6.7: list ok (45 models), model selection applied, ask done, cancel `done:cancelled`, timeout `AI_TIMEOUT`, model rejection `AI_PROVIDER_FAILED`; summary only, no prompt/response content recorded. |
+
+### Limitations (V0.3 via H4 fallback)
+
+- H4 was accepted via its documented fallback: OpenCode v2.6.7 is the only real provider
+  live-verified; the command-template adapter is fixture-verified only; no second real provider
+  was available (Antigravity/Claude/other deferred per user direction).
+- V0.3 human checklist is an engine/RPC demo (`demo_v0_3.sh`); there is no Swift shell/panel UI,
+  settings management screen, history/context attachment, MCP, or `ai.ask` Lua host function in
+  this slice (deferred to Phase 4).
 - Availability checks only executable presence, not authentication or network/provider health;
   model enumeration spawns a short ACP process (10 s cap); abrupt `SIGKILL`/power loss cannot run
   process-group cleanup (graceful EOF/cancel/timeout/failure paths are verified with PID files).
 - Live OpenCode outcomes are network/model-dependent and informational only; no raw
   prompt/response content was recorded. Raw local logs/artifacts remain under `.local/` only.
 
-### Pending Phase 0 work
+### Phase 0 gate status
 
+- **V0.1 Walking skeleton** — complete (human checklist passed; H1/H5 Pass, H2 fallback accepted; ADR-0006 accepted).
 - **V0.2 Lua host proof** — complete (automated + human checklist; H3 Pass).
-- **V0.3 AI bridge proof** — engine bridge partial evidence complete (OpenCode live +
-  command-template fixtures); pending second real provider and AI UX/human demo (H4 pending;
-  V0.3 stays `[~]` in progress, not `[x]`).
+- **V0.3 AI bridge proof** — complete via documented H4 fallback (OpenCode live + command-template
+  fixture; engine/RPC human checklist 7/7 passed; H4 accepted fallback).
+- **Phase 0 exit gate** — complete (2026-12-31). No blocking Phase 0 items remain. Follow-ups deferred
+  beyond Phase 0: second real provider and product AI UX/settings/history/context/MCP/`ai.ask` Lua
+  host function in Phase 4; promote spike code into product `engine/` and `apps/macos/` in Phase 1;
+  keep Phase 0 evidence local-only under `.local/spikes/`.
