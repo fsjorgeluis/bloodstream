@@ -55,6 +55,8 @@ jobs:
           app="dist/Bloodstream.app"
           test -x "${app}/Contents/MacOS/Bloodstream"
           test -x "${app}/Contents/MacOS/bloodstream-engine"
+          test -f "${app}/Contents/Resources/AppIcon.icns"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "${app}/Contents/Info.plist")" = "AppIcon"
           codesign --verify --deep --strict "${app}"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Contents/Info.plist")" = "com.bloodstream.app"
           short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${app}/Contents/Info.plist")"

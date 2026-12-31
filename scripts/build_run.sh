@@ -10,6 +10,7 @@ dist_dir="$repo/dist"
 app="$dist_dir/Bloodstream.app"
 engine_bin="$build_dir/engine/bloodstream-engine"
 info_plist="$macos_dir/Resources/Info.plist"
+app_icon="$macos_dir/Resources/AppIcon.icns"
 open_app=1
 
 for arg in "$@"; do
@@ -42,11 +43,12 @@ pkill -f "$app/Contents/MacOS/Bloodstream" >/dev/null 2>&1 || true
 pkill -f "Bloodstream.app/Contents/MacOS/Bloodstream" >/dev/null 2>&1 || true
 sleep 0.2
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$swift_bin" "$app/Contents/MacOS/Bloodstream"
 cp "$engine_bin" "$app/Contents/MacOS/bloodstream-engine"
 chmod +x "$app/Contents/MacOS/Bloodstream" "$app/Contents/MacOS/bloodstream-engine"
 cp "$info_plist" "$app/Contents/Info.plist"
+cp "$app_icon" "$app/Contents/Resources/AppIcon.icns"
 
 echo "==> ad-hoc signing"
 codesign --force --deep -s - "$app"

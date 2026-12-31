@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner_light.png">
+    <img src="docs/assets/banner_light.png" alt="Bloodstream — Your Mac, one keystroke away." width="100%">
+  </picture>
+</p>
+
 # Bloodstream
 
 **Your Mac, one keystroke away.**

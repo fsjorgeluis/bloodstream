@@ -56,7 +56,7 @@
 | Idle shell + engine RSS ≤ 80 MB, CPU < 1% | `63.69 MiB total, 0.030% CPU over 300 s (app 49.97 MiB, engine 13.72 MiB)` | Pass |
 | Engine RPC soak (600 s configured; default 1 h): 0 crashes / 0 protocol errors / no stalls | `600.04 s, 5809 batches, 46472 requests, 0 crashes, 0 protocol errors, 0 stalls (p50 0.579 ms / p95 0.979 ms / p99 1.115 ms / max 8.27 ms)` | Pass for 600 s run; full 1 h soak not run (limitation) |
 | Kill/restart persistence + permissions | `usage row survived kill -9 + restart (count=1); data dir 0700, DB 0600; meta.schema_version=1; tables meta,usage` | Pass |
-| App size ≤ 20 MB | `5600 KiB (5.47 MiB)` `du -sk dist/Bloodstream.app` | Pass |
+| App size ≤ 20 MB | `6012 KiB (5.87 MiB)` `du -sk dist/Bloodstream.app` (includes app icon; measured after final asset build) | Pass |
 | Bundle identity/signature | `CFBundleIdentifier com.bloodstream.app`, `CFBundleShortVersionString 2026.1231.0`, `CFBundleVersion 202612310`, `LSMinimumSystemVersion 15.0`, `LSUIElement true`; `codesign --verify --deep --strict` valid; `Contents/MacOS/` has `Bloodstream` + `bloodstream-engine` | Pass |
 | Automated tests | Blood `39` passed / `0` failed; Swift XCTest `19` passed / `0` failed; `scripts/engine_contract_test.sh` passed (32 concurrent correlated responses); `scripts/smoke_rpc.sh` passed | Pass |
 

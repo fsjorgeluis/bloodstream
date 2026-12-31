@@ -23,6 +23,7 @@ apps/macos/
     Views/          # (Phase 3) renders declarative views from extensions (ui.render)
   Tests/BloodstreamTests/  # XCTest targets
   Resources/Info.plist     # product bundle identity and metadata
+  Resources/AppIcon.icns   # app icon generated from docs/assets/icon.png
 ```
 
 Visual language, tokens, panel anatomy, UI copy, and appearance preferences are defined in
