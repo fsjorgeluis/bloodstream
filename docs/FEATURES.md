@@ -1,0 +1,184 @@
+# FEATURES — Bloodstream
+
+> Last updated: 2026-12-30 · Status: draft v0.2
+> Related docs: [ROADMAP.md](ROADMAP.md) · [DESIGN.md](DESIGN.md) · [adr/](adr/README.md)
+
+Feature catalog with priority, phase, and status. It is used to decide what gets built and what is
+explicitly out of scope, and to track progress.
+
+Features are delivered in **vertical slices** (ADR-0009): the ordered slice list lives in
+[ROADMAP.md](ROADMAP.md), and a feature moves to `In progress` when its slice starts and to `Done`
+only when the slice's end-to-end human demo passes on `main`.
+
+## Legend
+
+**Priority**
+- **P0** — required for the MVP (Phase 1).
+- **P1** — important, planned for phases 2–5.
+- **P2** — desirable, as time allows.
+- **P3** — idea / post-1.0, not planned.
+- **No** — explicitly out of scope.
+
+**Status**
+- `Hypothesis` — to be validated in Phase 0.
+- `Proposed` — planned, not started.
+- `In progress` — active work.
+- `Done` — implemented and tested.
+- `Descoped` — out of scope.
+
+**Phase:** `0`…`6` as defined in [ROADMAP.md](ROADMAP.md).
+
+---
+
+## 1. Scope at a glance
+
+| Capability area | Bloodstream | Phase |
+|-----------------|-------------|-------|
+| App and command launcher | Yes — core | 1 |
+| Calculator | Yes — core | 1 |
+| Clipboard history, snippets, quicklinks | Yes — core | 2 |
+| Extensions | Yes — own format, sandboxed Lua with declarative API | 3 |
+| AI (chat, quick actions, extension AI functions) | **Optional** — uses a user-provided provider (OpenCode, Claude, Gemini, or custom command); no provider configured means no AI and a fully working launcher | 4 |
+| File name search | Yes — own index in the Blood engine | 5 |
+| System actions | Basic set | 2 |
+| Window management, screenshots | Post-1.0 | — |
+| Notes, calendar, contacts, dictionary, translator | Lua community extensions | post-1.0 |
+| Voice dictation | Not in v1 | — |
+| Local AI model management | Not in v1 (may be used through a configured provider) | — |
+| Accounts, cloud sync, teams | Never — local-first | — |
+| Basic light/dark theme | Yes; theme editor post-1.0 | 6 |
+| Third-party TypeScript/React launcher extensions | Not compatible | — |
+
+### AI principles
+
+- **AI is optional.** Every non-AI feature works with no provider configured and no network access.
+- **The user provides the AI.** Bloodstream ships adapters for common AI tools already installed by
+  the user (OpenCode, Claude, Gemini) plus a generic command-template adapter for anything else.
+  The user's own plan/subscription/keys stay in their tool; Bloodstream never stores credentials.
+- **Transparent.** The user sees what context is sent and to which provider; AI output never leaves
+  the machine except through the provider the user configured.
+
+---
+
+## 2. Features
+
+### Launcher and interface
+
+| ID | Feature | Priority | Phase | Status | Notes |
+|----|---------|----------|-------|--------|-------|
+| L-01 | Configurable global hotkey (show/hide panel) | P0 | 1 | Proposed | Swift; validate `pkg/objc` only if used from Blood |
+| L-02 | Non-activating panel, multi-monitor and multi-Space | P0 | 1 | Proposed | `NSPanel`; must not steal focus from the active app. Phase 0 V0.1 spike human-verified the Swift/AppKit approach (ADR-0006, incl. Spaces/second monitor/VoiceOver); product promotion is V1.1 |
+| L-03 | Fuzzy search over apps and commands with ranking | P0 | 1 | Proposed | `pkg/fuzzy` + usage frequency + recency. V0.1 spike uses `pkg/fuzzy` with deterministic title ranking and relevance cutoff; usage-aware ranking is V1.5 |
+| L-04 | Launch apps and activate existing instance | P0 | 1 | Proposed | Icons via `NSWorkspace` in Swift. V0.1 spike opens/activates via `NSWorkspace` with cached icons; product promotion is V1.1 |
+| L-05 | Built-in commands (settings, quit, restart engine, reveal app…) | P0 | 1 | Proposed | |
+| L-06 | Adaptive ranking from usage history | P1 | 1–2 | Proposed | Frequency + recency weight, stored in SQLite |
+| L-07 | Aliases and keywords per command | P1 | 2 | Proposed | |
+| L-08 | Action panel on the selected result (`⌘K`) | P1 | 2 | Proposed | Open, reveal in Finder, copy path, etc. |
+| L-09 | File and folder search by name | P1 | 5 | Proposed | Blood index + FSEvents (`pkg/watch`) |
+| L-10 | Full-text search inside files | P3 | post-1.0 | Proposed | Needs text indexing (like `bgrep`) |
+| L-11 | Calculator (expressions, parentheses, %, functions) | P0 | 1 | Proposed | Own parser in Blood; no `eval` |
+| L-12 | Unit/currency conversion | P2 | post-1.0 | Proposed | Currency needs network: opt-in |
+| L-13 | Search history / favorites | P2 | 2 | Proposed | |
+
+### Clipboard, snippets, and quicklinks
+
+| ID | Feature | Priority | Phase | Status | Notes |
+|----|---------|----------|-------|--------|-------|
+| C-01 | Clipboard capture (text, links, images) | P1 | 2 | Proposed | Watcher in Swift; ignore *concealed/transient/auto-generated* items |
+| C-02 | Persistent local history with fuzzy search | P1 | 2 | Proposed | SQLite in `~/Library/Application Support/Bloodstream` |
+| C-03 | Filters by type (text, link, image, color) | P2 | 2 | Proposed | |
+| C-04 | Actions: paste, paste as plain text, copy, delete, pin | P1 | 2 | Proposed | |
+| C-05 | Snippets with keyword, hotkey, and insertion into the active app | P1 | 2 | Proposed | Accessibility or pasteboard + ⌘V |
+| C-06 | Quicklinks: URL templates with placeholders | P1 | 2 | Proposed | |
+| C-07 | Snippet placeholders (`{clipboard}`, `{date}`, `{uuid}`) | P2 | 2 | Proposed | |
+| C-08 | Emoji picker | P2 | 6 | Proposed | Can be a Lua extension |
+| C-09 | Configurable retention (item count / days) | P1 | 2 | Proposed | Privacy and disk usage |
+
+### Extensions (Lua)
+
+| ID | Feature | Priority | Phase | Status | Notes |
+|----|---------|----------|-------|--------|-------|
+| X-01 | Load local extensions (`manifest.json` + Lua) | P1 | 3 | Proposed | Isolated `pkg/lua` VM; see H3 and ADR-0002 |
+| X-02 | Declarative host API: list, detail, form, toast, actions | P1 | 3 | Proposed | Host renders; Lua never draws |
+| X-03 | Explicit permissions and per-VM limits (steps, memory, time) | P1 | 3 | Proposed | Enforced in `lua.Host`, not in Lua |
+| X-04 | Extension commands indexed with keywords | P1 | 3 | Proposed | |
+| X-05 | Hotkeys for extension commands | P2 | 3 | Proposed | |
+| X-06 | Manager: install from folder/zip, enable, disable, remove | P2 | 3 | Proposed | |
+| X-07 | Per-extension key-value storage | P1 | 3 | Proposed | Namespaced by `extension.id` |
+| X-08 | HTTP with a domain allowlist declared in the manifest | P2 | 3 | Proposed | Requires `net.http` permission |
+| X-09 | `bloodstream new-ext` scaffold and development guide | P2 | 3 | Proposed | |
+| X-10 | Example extensions: notes, converter, ask AI | P1 | 3–4 | Proposed | Validate the API; notes and converter in V3.5, ask AI in V4.4 once `ai.ask` exists |
+| X-11 | Community extension repository/marketplace | P3 | post-1.0 | Proposed | |
+| X-12 | Compatibility with third-party TypeScript/React extension ecosystems | No | — | Descoped | Would require embedding a JS runtime and add significant weight |
+
+### AI (optional, user-provided)
+
+| ID | Feature | Priority | Phase | Status | Notes |
+|----|---------|----------|-------|--------|-------|
+| A-01 | "Ask AI" command with streaming | P1 | 4 | Proposed | Uses a provider configured by the user; no keys or credits managed by Bloodstream |
+| A-02 | Context from active selection, clipboard, or file paths | P1 | 4 | Proposed | Show the user what is being sent |
+| A-03 | Provider and model selection from configured providers | P1 | 4 | Proposed | Depends on what each provider exposes |
+| A-04 | Local, deletable conversation history | P2 | 4 | Proposed | |
+| A-05 | Host function `ai.ask` for Lua extensions | P2 | 4 | Proposed | Permission `ai.provider` + confirmation |
+| A-06 | MCP client for user-configured servers (`pkg/mcp`) | P2 | 4+ | Proposed | Optional |
+| A-07 | Bloodstream MCP server so AI tools can use its commands | P3 | post-1.0 | Proposed | |
+| A-08 | Built-in provider adapters: OpenCode, Claude, Gemini, plus generic command template | P1 | 4 | Proposed | Detect locally installed tools; pin/test known versions |
+| A-09 | Disabled state and guidance when no provider is configured | P1 | 4 | Proposed | AI commands hidden or explanatory; app unaffected |
+| A-10 | Voice dictation | P3 | — | Descoped (v1) | High permission/cost; revisit post-1.0 |
+| A-11 | Local AI models managed by Bloodstream | No | — | Descoped (v1) | May be used through a configured provider that supports them |
+| A-12 | Agents and scheduled automations | P3 | post-1.0 | Proposed | |
+
+### System and platform
+
+| ID | Feature | Priority | Phase | Status | Notes |
+|----|---------|----------|-------|--------|-------|
+| S-01 | Launch at login | P0 | 1 | Proposed | `SMAppService` / LaunchAgent |
+| S-02 | Settings window (hotkey, theme, engine, AI providers) | P0 | 1 | Proposed | Minimal in Phase 1, grows later |
+| S-03 | Permission onboarding (Accessibility, Full Disk Access) | P1 | 2–6 | Proposed | Ask only when a feature is used; graceful degradation; full onboarding flow in V6.1 |
+| S-04 | Updater (Sparkle) | P1 | 6 | Proposed | |
+| S-05 | Developer ID signing + notarization | P1 | 6 | Proposed | |
+| S-06 | Light/dark theme and transparency | P2 | 6 | Proposed | |
+| S-07 | System actions (sleep, lock, empty trash, restart…) | P2 | 2 | Proposed | |
+| S-08 | Window management (move, maximize, snapping) | P3 | post-1.0 | Proposed | Requires Accessibility permission |
+| S-09 | Screenshots / OCR | P3 | post-1.0 | Proposed | Requires Screen Recording permission |
+| S-10 | Calendar, contacts, dictionary, translator | P3 | post-1.0 | Proposed | Better as Lua extensions |
+| S-11 | Notes | P3 | post-1.0 | Proposed | Better as a Lua extension |
+| S-12 | Cloud sync / accounts / organizations / teams | No | — | Descoped | Local-first (ADR-0007) |
+| S-13 | Telemetry / analytics | No | — | Descoped | ADR-0007 |
+| S-14 | Mac App Store (sandbox) as the main channel | No | — | Descoped | Sandbox prevents what a launcher needs; direct distribution |
+| S-15 | Intel Mac support | P2 | 6 | Proposed | Primary target: macOS 15+ Apple Silicon (Blood requirement) |
+
+---
+
+## 3. Non-functional requirements (NFRs)
+
+Targets are **provisional**: they are set (or adjusted) against the local baseline measured on the
+same machine in V0.1 and refined per slice. Measurement method in
+[DESIGN.md](DESIGN.md#10-performance-and-measurement).
+
+| ID | Requirement | Target | Verification slices |
+|----|-------------|--------|---------------------|
+| RNF-01 | Hotkey → panel visible latency | ≤ 50 ms p95 | V0.1 / V1.1 |
+| RNF-02 | Keypress → results latency | ≤ 16 ms p95 at 10k items; ≤ 50 ms p95 at 1M indexed files | V0.1 / V1.1 / V5.2 |
+| RNF-03 | Shell ↔ engine JSON-RPC round-trip | ≤ 2 ms p95 | V0.1 / V1.1 |
+| RNF-04 | Cold start | Engine ready ≤ 150 ms; first panel frame ≤ 500 ms | V0.1 / V1.1 |
+| RNF-05 | Idle memory (total RSS, shell + engine) | ≤ 80 MB without extensions; ≤ 150 MB with 5 extensions | V0.1 / V1.1 / V3.2 |
+| RNF-06 | Idle CPU | < 1 % average; no polling faster than 1 Hz (use FSEvents) | V0.1 / V1.1 / V5.2 |
+| RNF-07 | Typical Lua command execution | ≤ 5 ms p95 without network; always bounded by step/memory/time limits | V0.2 / V3.2 |
+| RNF-08 | App size | ≤ 20 MB (excluding index and cache) | V1.1 / V6.3 |
+| RNF-09 | Privacy | No telemetry; no network without an explicit action; data only in `~/Library/Application Support/Bloodstream` | V1.1+ (every slice) |
+| RNF-10 | Extension isolation | No OS/network/file access without permission; an extension failure never takes down the engine | V0.2 / V3.2 |
+| RNF-11 | Platform | macOS 15+ Apple Silicon (Intel best-effort, post-1.0) | V1.1 |
+| RNF-12 | Reliability | Automatic engine restart; no loss of history or settings | V0.1 / V1.1 |
+
+---
+
+## 4. Out of scope (explicit)
+
+- Compatibility with third-party TypeScript/React launcher extension formats or manifests.
+- Copying code, assets, icons, or text from any other launcher (independent implementation).
+- Accounts, cloud, cross-device sync, organizations, or teams.
+- AI subscriptions or credits sold by Bloodstream: AI always runs through a provider the user
+  configures (and is optional).
+- Mac App Store distribution for the main app.
+- Local AI model management and voice dictation in v1.

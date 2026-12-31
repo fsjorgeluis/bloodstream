@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "skills": {
+    "pr-address-feedback": {
+      "source": "fsjorgeluis/forge-skills",
+      "sourceType": "github",
+      "skillPath": "skills/pr-address-feedback/SKILL.md",
+      "computedHash": "f68fcd01ee0b8a0c71ffde2bc6c1181407a3c3414a10854bd68cbebb373cda0c"
+    },
+    "pr-review": {
+      "source": "fsjorgeluis/forge-skills",
+      "sourceType": "github",
+      "skillPath": "skills/pr-review/SKILL.md",
+      "computedHash": "7e5ee95bf234c910680b0d9794e50f1d4fc749f847f16f8c2dbdb709a4d72d1b"
+    },
+    "pr-writer": {
+      "source": "fsjorgeluis/forge-skills",
+      "sourceType": "github",
+      "skillPath": "skills/pr-writer/SKILL.md",
+      "computedHash": "eecd75a66de409c383dae73b54ac1c5887ed2831ef44de999d5647db93b4f418"
+    },
+    "review-openspec-change": {
+      "source": "fsjorgeluis/forge-skills",
+      "sourceType": "github",
+      "skillPath": "skills/review-openspec-change/SKILL.md",
+      "computedHash": "ed9b37dd7ead9c092f17dc9b42919d5f1dbbc3f0e303b14231fc6de7e0aaa3c1"
+    }
+  }
+}

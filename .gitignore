@@ -1,0 +1,10 @@
+# Local-only material (research, baselines, scratch, Phase 0 spike code). Never committed.
+.local/
+
+# macOS
+.DS_Store
+
+# Build artifacts
+.build/
+DerivedData/
+*.xcuserstate

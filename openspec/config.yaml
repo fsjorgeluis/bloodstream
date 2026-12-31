@@ -1,0 +1,73 @@
+schema: spec-driven
+
+# Stable project context for OpenSpec artifact generation. Keep this durable:
+# no current status, task lists, dates, or measurement results here — those live
+# in docs/ and the change artifacts.
+context: |
+  Bloodstream is a local-first macOS launcher (macOS 15+ Apple Silicon): a Swift/AppKit shell
+  (apps/macos/) plus a portable Blood engine (engine/) over JSON-RPC 2.0/NDJSON stdio, with
+  sandboxed Lua extensions and optional user-provided AI. No accounts, cloud sync, or telemetry.
+
+  Read docs/ROADMAP.md before proposing: it defines the active vertical slice, hypotheses H1-H5,
+  gates, and the human demo checklist. Phase 0 code is disposable and lives in .local/spikes/ (gitignored, never committed); product
+  code goes in apps/macos/ and engine/ only after the Phase 0 gate unless the user explicitly
+  directs otherwise. Follow ADR-0009: one slice = one human-verifiable capability, with tests,
+  measurements, and doc updates; no horizontal-only scaffolding or unused ports/adapters.
+
+  Sources of truth: docs/ROADMAP.md (slices, gates, hypotheses), docs/FEATURES.md (feature IDs,
+  priorities, NFR targets), docs/DESIGN.md (architecture, protocol, data model, benchmark method),
+  docs/adr/ (durable architecture decisions; accepted ADRs are never rewritten), and
+  openspec/specs/ (current observable behavior). Behavior requirements belong in OpenSpec;
+  architecture decisions belong in docs/adr/. Do not duplicate one in the other.
+
+  Hard constraints for proposals, specs, and designs:
+  - Swift shell owns macOS-facing work and panel UI; Blood engine owns logic, indexing, search,
+    storage, Lua host, and AI bridge. Binaries/icons never cross RPC (paths/hashes only).
+  - Engine is hexagonal (ADR-0008): core/{domain,ports,usecases} has no I/O and imports no
+    adapter; adapters are adapters/inbound/<transport> or adapters/outbound/<technology> and
+    depend on core; only app/ wires them. Ports are capabilities, not per-function wrappers;
+    adapters are named <Technology><Capability>; core tests use fakes via provide.
+  - Lua extensions are plugins run by LuaExtensionHost behind a permission guard; no direct OS,
+    file, network, or FFI access and no native binaries in extensions.
+  - Engine stdout carries only JSON-RPC messages; diagnostics and logs go to stderr.
+  - Local data lives in ~/Library/Application Support/Bloodstream/ (tests/spikes may override
+    BLOODSTREAM_DATA_DIR), with 0700 directories and 0600 files; no network without an explicit
+    user action.
+  - No unsafe; engine FFI only when an ADR justifies it. New dependencies, schemas/migrations,
+    and protocol methods/error codes require explicit user approval.
+  - AI is optional and user-provided: the app must work fully with no provider configured;
+    never store or log credentials.
+  - All docs and artifacts are in English. Never name third-party launchers or "the reference
+    app/product" in docs, product, specs, or artifacts. Raw benchmark data and research belong
+    in .local/ (gitignored); committed benchmark aggregates belong in bench/results/ with method
+    and machine/version metadata.
+
+  Verification follows AGENTS.md. Committed evidence goes to bench/results/YYYY-MM-DD-<topic>.md
+  (method + aggregates) and Phase 0 findings to docs/spikes/poc-report.md.
+
+rules:
+  proposal:
+    - "Name the ROADMAP.md slice ID and the human-verifiable capability/demo the change targets; list affected hypotheses/NFRs and docs to update."
+    - "List every new/modified capability under Capabilities with kebab-case paths matching openspec/specs/; for changes with no spec-level behavior, set skip_specs: true in .openspec.yaml instead of inventing requirements."
+    - "Keep implementation details out and scope strictly to the slice; no speculative ports, adapters, tables, features, or product-path changes before the gate."
+  specs:
+    - "Write observable, testable requirements with SHALL/MUST and WHEN/THEN scenarios; cover error/failure contracts, limits, permissions, persistence, and concurrency where observable."
+    - "Use kebab-case capability directories and stable requirement names; preserve existing behavior via ADDED/MODIFIED/REMOVED/RENAMED deltas, never by rewriting unrelated requirements."
+    - "Specify behavior only; reference docs/DESIGN.md and ADRs for architecture/rationale instead of duplicating them."
+  design:
+    - "Map decisions to the specs they satisfy and state how each will be verified (Blood/Swift tests, benchmark method, manual demo)."
+    - "Be explicit about protocol/API fields, error codes, data schema and permissions, concurrency/lifecycle, failure paths, and measurement method/limitations."
+    - "Record durable architectural choices as an ADR (or supersede one) and reference it; respect hexagonal boundaries and the Phase 0 spike-vs-product path rules."
+  tasks:
+    - "Make tasks ordered, executable, and verifiable with exact paths/commands where relevant; cover tests, measurements, human demo, and docs updates (ROADMAP/FEATURES/ADR/poc-report/bench results)."
+    - "Keep each task within the slice and ensure every added module/file has a caller or test; do not add empty packages, speculative ports/adapters, or dead code."
+    - "Include final verification: tests/checks green, evidence recorded, and artifact hygiene checked before completion."
+
+operations:
+  apply:
+    guidance:
+      - "Follow AGENTS.md for commands, limits, and definition of done; mark a task complete only when its specified behavior is implemented and verified."
+      - "Keep changes within the paths named by the change; do not silently add scope or accept exceptions to specified behavior."
+  archive:
+    guidance:
+      - "Archive only after tests, human demo evidence, measurements, and required ROADMAP/FEATURES/ADR/poc-report updates are complete; sync delta specs to openspec/specs/."
