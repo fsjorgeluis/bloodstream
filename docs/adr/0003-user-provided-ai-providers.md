@@ -1,6 +1,6 @@
 # ADR-0003 — Optional AI through user-provided providers
 
-- **Status:** Accepted (H4 validated via documented fallback in V0.3, 2026-12-31)
+- **Status:** Accepted (H4 accepted via explicit fallback decision in V0.3, 2026-12-31)
 - **Date:** 2026-12-30
 - **Phase:** 0 (validation) / 4 (implementation)
 - **Related:** [DESIGN.md §8](../DESIGN.md#8-ai-integration-optional-user-provided), [FEATURES.md](../FEATURES.md)
@@ -69,10 +69,12 @@ Bloodstream provides an **optional AI layer that uses a provider the user alread
   adapter was live-verified against OpenCode v2.6.7 (model listing/selection, plan mode,
   streaming, cancel, timeout, model rejection); the **generic command-template** adapter was
   verified with deterministic local fixtures only; the engine/RPC human demo checklist
-  (`demo_v0_3.sh`) passed 7/7 checks. **H4 was accepted via the documented fallback** because
-  only one real provider is verified and no second real provider (Claude/Antigravity/other) is
-  available; product UI/AI UX, settings, history/context, MCP, and `ai.ask` for Lua remain
-  deferred to Phase 4. The accepted decision above is unchanged.
+  (`demo_v0_3.sh`) passed 7/7 checks. **Accepted H4 fallback decision (2026-12-31):** H4 is
+  accepted via OpenCode ACP live-verified against v2.6.7 + generic command-template adapter
+  fixture-verified; no second real provider is available (Claude/Antigravity/other) and second
+  real provider work is deferred to Phase 4. This supersedes the earlier "Generic command-template
+  adapter only" fallback for Phase 0 closure; product UI/AI UX, settings, history/context, MCP,
+  and `ai.ask` for Lua remain deferred to Phase 4. The accepted decision above is unchanged.
 - Phase 4: manual check with real installed providers and privacy checklist.
 - If H4 fails: keep the generic command-template adapter only and hide AI commands when no provider
   is configured; register a new ADR for any alternative provider mechanism.

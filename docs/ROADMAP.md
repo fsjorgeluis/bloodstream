@@ -43,7 +43,7 @@ they already use). No subscription, no accounts, no telemetry.
 | **H1** | Blood is suitable for the engine (IPC, SQLite, fuzzy search, indexing, concurrency) with enough stability for daily use. | Slice V0.1: Blood sidecar with JSON-RPC, `bsqlite`, `pkg/fuzzy`; 1 h continuous use. | 0 crashes in 1 h of continuous use; `blood test` green; no RPC loop stalls. | Engine in Swift behind the same JSON-RPC interface; Blood stays for CLI/AI pieces. |
 | **H2** | Blood can talk to macOS when the engine needs it (`pkg/objc` / FFI: FSEvents, notifications, system APIs). | Default: keep macOS integration in Swift and the engine portable (ADR-0001). Optional smoke check: call a real ObjC API / receive `pkg/watch` Darwin events from Blood. | V0.1 ships with all macOS integration in Swift and zero FFI in the engine (accepted fallback), or the smoke check works without memory corruption. | All macOS integration lives in Swift; the Blood engine stays 100% portable (no FFI). |
 | **H3** | `pkg/lua` works as the extension runtime: host functions, permissions, limits, negligible latency. | Slice V0.2: embedded VM, host functions, permissions, step/time limits, 3 fixture scripts. | Typical script ≤ 5 ms p95; host can deny capabilities; an infinite-loop script is cut without bringing down the engine. | Restrict the API to the subset that works; contribute fixes to `pkg/lua`; last resort: C liblua behind FFI with the same interface. |
-| **H4** | AI features can be delivered through **user-provided providers** (OpenCode, Claude, Gemini, or a custom command), are **optional**, and require no cost, account, or credentials managed by Bloodstream. | Slice V0.3: invoke at least two locally available provider CLIs from Blood with streaming, model selection, cancellation, timeout; verify the no-provider state. | Streaming response visible and cancellable; ≥ 2 provider adapters working; app fully usable without any provider; 0 credentials stored by Bloodstream. | Generic command-template adapter only; hide AI commands when no provider is configured. |
+| **H4** | AI features can be delivered through **user-provided providers** (OpenCode, Claude, Gemini, or a custom command), are **optional**, and require no cost, account, or credentials managed by Bloodstream. | Slice V0.3: invoke at least two locally available provider CLIs from Blood with streaming, model selection, cancellation, timeout; verify the no-provider state. | Streaming response visible and cancellable; ≥ 2 provider adapters working; app fully usable without any provider; 0 credentials stored by Bloodstream. | Generic command-template adapter only; hide AI commands when no provider is configured. **Accepted fallback decision (2026-12-31):** OpenCode ACP live-verified against v2.6.7 + generic command-template adapter fixture-verified; second real provider deferred to Phase 4. This supersedes the generic-command-template-only fallback for Phase 0 closure. |
 | **H5** | The hybrid Swift ↔ Blood architecture over JSON-RPC is imperceptible and reliable. | Slice V0.1: RPC round-trip and keypress→result latency; engine restart test. | Round-trip ≤ 2 ms p95; engine restart without losing history or settings. | Move hot paths to Swift or embed Blood as a C-ABI library (reopen ADR-0001). |
 
 **Phase 0 exit gate:** slices V0.1–V0.3 done, all five hypotheses approved (or with an accepted,
@@ -82,7 +82,7 @@ and lives in `.local/spikes/`.
 |--------|-------|----------------------|------------------------|--------------------------|
 | `[x]` | **V0.1 Walking skeleton: search & open apps** | Minimal `Bloodstream.app` (ad-hoc signed) with global hotkey, non-activating `NSPanel`, text input with IME/accents, results list with icons, and Enter to open an app. It spawns a Blood engine over JSON-RPC/NDJSON; engine scans `/Applications`, `/System/Applications`, `~/Applications`, ranks with `pkg/fuzzy`, answers `system.hello`/`system.ping`/`query`/`action.run`, persists minimal usage in `bsqlite`, and restarts on kill. | H1, H5; decides ADR-0006; calibrates RNF-01…RNF-05, RNF-12 | Human demo checklist passes on all Spaces/monitors; RPC round-trip ≤ 2 ms p95; hotkey→visible ≤ 50 ms p95; keypress→results ≤ 16 ms p95 on the real app set; 0 crashes in 1 h of scripted continuous queries; kill/restart keeps state; numbers recorded with machine/versions; ADR-0006 updated. Complete: implementation, tests, release measurements, soak, persistence verification, ADR-0006, and the full human checklist (including VoiceOver and second monitor) passed as recorded below. |
 | `[x]` | **V0.2 Lua host proof** | One-command runnable demo in `.local/spikes/` that loads fixture Lua scripts in `pkg/lua`, calls 2–3 host functions, denies access without permission, and cuts an infinite loop while the host stays alive. | H3 | Typical script ≤ 5 ms p95; permission denial demonstrated; infinite loop cut; supported subset documented (coroutines, `pcall`, metatables, string patterns); `blood test` green. Complete: warm `hello` p95 `0.812 ms`, `patterns` p95 `0.038 ms` (N=500); infinite cut max `1.589 ms` (N=20); 2,000-run stress final RSS `15.94 MiB`; Blood `61` tests and Swift `11` tests green; human checklist passed (follow-up fixes: fuzzy precision floor and Tab→results Enter activation); evidence in `bench/results/2026-12-31-v0-2-lua-host.md` and `poc-report.md`. |
-| `[x]` | **V0.3 AI bridge proof** | One-command runnable engine demo in `.local/spikes/` (`demo_v0_3.sh`) with a clean no-provider state, visible command-template streaming/model selection/cancel/timeout, and live OpenCode ACP check; no Swift panel UI in this engine-only slice. | H4 (accepted fallback) | Streaming response visible and cancellable; timeout kills the request; no credentials stored or logged; exact CLI contracts and tested versions documented; works with no provider configured. Complete via documented H4 fallback (2026-12-31): OpenCode ACP live-verified v2.6.7; generic command-template adapter fixture-verified; human checklist passed 7/7 via `demo_v0_3.sh`; second real AI provider, Swift/panel UX, and product promotion deferred. |
+| `[x]` | **V0.3 AI bridge proof** | One-command runnable demo in `.local/spikes/` that invokes two provider CLIs available on the machine (e.g. OpenCode and Gemini) with streaming, cancellation, timeout, model selection where exposed, plus a clean "no provider configured" state. **Completion note (2026-12-31):** engine/RPC demo `demo_v0_3.sh` passed 7/7 checks using OpenCode v2.6.7 live + the command-template fixture CLI; the second real AI provider criterion is waived under the accepted H4 fallback decision and deferred to Phase 4; no Swift panel UI in this engine-only slice. | H4 (accepted fallback) | ≥ 2 providers streaming and cancellable; timeout kills the request; no credentials stored or logged; exact CLI contracts and tested versions documented; works with no provider configured. **Completion note (2026-12-31):** OpenCode ACP live-verified; generic command-template adapter fixture-verified; timeout/cancel/cleanup/no-provider/privacy verified; second real AI provider not live-verified (accepted H4 fallback decision, deferred to Phase 4). |
 
 **V0.1 human demo checklist** (the first thing a human can try):
 - Start the app and open the panel with the global hotkey.
@@ -133,7 +133,7 @@ model, deterministic limits + host-call deadline checks, no coroutines). Evidenc
 `bench/results/2026-12-31-v0-2-lua-host.md` and `docs/spikes/poc-report.md`. V0.3 was still
 pending at that point for the Phase 0 exit gate.
 
-**V0.3 closing note (2026-12-31):** Complete via the documented H4 fallback. Engine-side AI
+**V0.3 closing note (2026-12-31):** Complete via the accepted H4 fallback decision (2026-12-31): OpenCode ACP live-verified against v2.6.7 + generic command-template adapter fixture-verified; second real provider deferred to Phase 4. Engine-side AI
 bridge implemented in the extended V0.1 spike (`.local/spikes/v0.1-walking-skeleton/engine/`)
 plus local assets under `.local/spikes/v0.3-ai-bridge/`: optional read-only
 `ai.json`/`BLOODSTREAM_AI_CONFIG` provider configuration, provider discovery/selection, model
@@ -146,8 +146,8 @@ zero-provider state, configured provider listing, visible streaming with model s
 cancellation, model rejection, timeout, and live OpenCode check. Blood `125` tests passed / `0`
 failed (three consecutive full-suite runs after stabilizing PID-fixture tests);
 `verify_v0_3.sh`, `smoke_rpc.sh`, and `demo_rpc_v0_2.sh` passed. H4 was accepted via its
-documented fallback because no second real provider is available (OpenCode is the only real
-provider live-verified; command-template is fixture-verified); V0.3 has no Swift panel UI and
+explicit fallback decision (OpenCode is the only real provider live-verified; command-template is
+fixture-verified; second real provider deferred to Phase 4); V0.3 has no Swift panel UI and
 second provider/settings/history/context/MCP/`ai.ask` Lua host function remain deferred to
 Phase 4. Evidence: `docs/spikes/poc-report.md`, `.local/spikes/v0.3-ai-bridge/README.md`.
 
@@ -160,8 +160,10 @@ with a fallback; report published with a hypothesis → measurement → verdict 
 versions; Phase 1–4 estimates revised with real data.
 
 **Phase 0 closing note (2026-12-31):** Complete. V0.1–V0.3 done with human demo checklists
-passing (V0.3 via the documented H4 fallback); H1, H3, and H5 pass; H2 portable-engine fallback
-accepted; H4 command-template fallback accepted; the report is published in
+passing (V0.3 via the accepted H4 fallback decision recorded in the H4 row and ADR-0003
+Validation); H1, H3, and H5 pass; H2 portable-engine fallback accepted; H4 accepted fallback
+explicitly recorded (OpenCode live + command-template fixture; second real provider deferred);
+the report is published in
 `docs/spikes/poc-report.md` with machine/versions/evidence; ADR-0006 is accepted. Phase 1–4
 estimates were reviewed against Phase 0 results and left unchanged. Phase 0 spike code remains
 local-only under `.local/spikes/`; Phase 1 starts by promoting the engine into `engine/` and the

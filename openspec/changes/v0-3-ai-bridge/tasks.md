@@ -52,6 +52,6 @@
 
 ## 11. V0.3 closure via H4 fallback (2026-12-31)
 
-- [x] 11.1 Record acceptance of the documented H4 fallback: OpenCode ACP remains the only live-verified real provider (v2.6.7), the generic command-template adapter is fixture-verified, no second real provider is available, and no Swift panel UI is added.
+- [x] 11.1 Record acceptance of the explicit H4 fallback decision in the ROADMAP H4 row and ADR-0003 Validation: OpenCode ACP is the only live-verified real provider (v2.6.7), the generic command-template adapter is fixture-verified, no second real provider is available (deferred to Phase 4), this supersedes the earlier generic-command-template-only fallback for Phase 0 closure, and no Swift panel UI is added.
 - [x] 11.2 Add and run the one-command engine/RPC human demo checklist (`scripts/demo_v0_3.sh`) covering zero-provider state/non-AI regression, configured provider listing, visible streaming with model selection, cancellation, model rejection, timeout, and optional live OpenCode check; all 7 checks pass.
 - [x] 11.3 Close docs/status: V0.3 `[x]`, H4 accepted fallback in `poc-report.md`/`ROADMAP.md`/`DESIGN.md`/`FEATURES.md`/ADR-0003 validation note, Phase 0 closing note added, and README updated with the human checklist/results and deferred Phase 4 items.
