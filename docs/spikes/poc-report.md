@@ -1,6 +1,6 @@
 # Phase 0 Proof-of-Concept Report — Bloodstream
 
-> Last updated: 2026-12-31 · Status: V0.1 complete (automated + human checklist); V0.2 complete (automated + release measurements + human checklist); V0.3 pending (engine bridge partial evidence; H4 pending)
+> Last updated: 2026-12-31 · Status: V0.1 complete (automated + human checklist); V0.2 complete (automated + release measurements + human checklist); V0.3 in progress `[~]` (engine bridge partial evidence; H4 pending)
 > Method and raw-data rules: [DESIGN.md §10](../DESIGN.md#10-performance-and-measurement) and
 > [ROADMAP.md](../ROADMAP.md). Raw JSONL stays in `.local/bench/` (ignored); committed
 > aggregates live in [`bench/results/2026-12-30-v0-1-walking-skeleton.md`](../../bench/results/2026-12-30-v0-1-walking-skeleton.md)
@@ -174,7 +174,7 @@ history/DB schema.
 | Hypothesis / requirement | Criterion | V0.3 engine-bridge evidence (release build) | Verdict |
 |---------------------------|-----------|---------------------------------------------|---------|
 | **H4 — user-provided AI providers** | ≥ 2 provider adapters working with streaming, model selection, cancellation, timeout; clean no-provider state; 0 credentials stored by Bloodstream | OpenCode ACP adapter live-verified against installed OpenCode v2.6.7 (list 45 models, model selection applied, streaming done, cancel `done:cancelled`, timeout `AI_TIMEOUT`, model rejection `AI_PROVIDER_FAILED`); command-template adapter fixture-verified (stream/placeholders/model rejection/non-zero/invalid UTF-8/timeout/cancel/blocked-write/process-group cleanup); no-provider state returns empty list + `AI_NOT_CONFIGURED`; zero credentials read/stored | **Pending / partial** (only one real provider live; second real provider and product AI UX/human demo deferred) |
-| **RPC + protocol behavior** | `ai.providers.list`/`ai.ask`/`ai.cancel`, ordered deltas, single terminal, validation/error codes, concurrency, stdout purity, shutdown | Blood `125` tests passed / `0` failed (`blood check` clean); `verify_v0_3.sh` passed list/ask/stream/model-select/model-rejection/error/timeout/cancel/concurrency/blocked-write cancel+timeout+EOF/EOF during slow enumeration/ObservePID cleanup/V0.1–V0.2 regression; `smoke_rpc.sh` and `demo_rpc_v0_2.sh` passed; `system.hello` reports `engineVersion: "0.3.0-spike"`, protocol `1`, Blood `0.0.26`; stdout JSON-RPC only, providers stderr discarded | Pass (engine scope) |
+| **RPC + protocol behavior** | `ai.providers.list`/`ai.ask`/`ai.cancel`, ordered deltas, single terminal, validation/error codes, concurrency, stdout purity, shutdown | Blood `125` tests passed / `0` failed (`blood check` clean; three consecutive full-suite runs after stabilizing PID-file fixture/assertion races); `verify_v0_3.sh` passed list/ask/stream/model-select/model-rejection/error/timeout/cancel/concurrency/blocked-write cancel+timeout+EOF/EOF during slow enumeration/ObservePID cleanup/V0.1–V0.2 regression; `smoke_rpc.sh` and `demo_rpc_v0_2.sh` passed; `system.hello` reports `engineVersion: "0.3.0-spike"`, protocol `1`, Blood `0.0.26`; stdout JSON-RPC only, providers stderr discarded | Pass (engine scope) |
 | **Privacy / zero-provider state** | No credentials stored/logged; prompts/responses/secrets not logged/persisted; app fully usable without provider | Fixture tests assert prompt/response/stderr secret absent from engine stderr/stdout/data dir and no AI DB/history files; zero-provider session keeps hello/ping/query/action/extension behavior working; child environment inherited untouched (no credential parsing) | Pass (engine scope) |
 
 ### Limitations (V0.3 partial)
@@ -194,4 +194,4 @@ history/DB schema.
 - **V0.2 Lua host proof** — complete (automated + human checklist; H3 Pass).
 - **V0.3 AI bridge proof** — engine bridge partial evidence complete (OpenCode live +
   command-template fixtures); pending second real provider and AI UX/human demo (H4 pending;
-  V0.3 stays `[ ]`).
+  V0.3 stays `[~]` in progress, not `[x]`).

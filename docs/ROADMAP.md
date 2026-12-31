@@ -141,7 +141,7 @@ configuration, provider discovery/selection, model listing/selection, OpenCode A
 verified), `ai.providers.list` / `ai.ask` / `ai.cancel` RPC with streaming notifications and
 error codes, concurrent asks, cancellation, configurable timeout with process-group cleanup,
 EOF/shutdown cancellation, and a clean zero-provider state. Blood `125` tests passed / `0`
-failed; `verify_v0_3.sh`, `smoke_rpc.sh`, and `demo_rpc_v0_2.sh` passed; live OpenCode check
+failed (three consecutive full-suite runs after stabilizing PID-fixture tests); `verify_v0_3.sh`, `smoke_rpc.sh`, and `demo_rpc_v0_2.sh` passed; live OpenCode check
 passed list/ask/cancel/model-selection/timeout/model-rejection outcomes. **V0.3 stays `[~]`
 (not `[x]`)** and H4 remains pending because only OpenCode is live-verified (the second real
 provider and the AI panel UX/human demo are deferred; the command-template adapter is
