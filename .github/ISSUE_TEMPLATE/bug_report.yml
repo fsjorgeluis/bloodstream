@@ -1,0 +1,76 @@
+name: Bug report
+description: Report a problem with Bloodstream docs, tooling, or builds.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Bloodstream is in Phase 0 (technical validation), so
+        include the commit or tag you tested whenever possible.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem clearly and concisely.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the smallest steps that show the problem.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Tag (for example v2026.1231.0-beta.0), commit SHA, or branch.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: macOS version, Mac model or chip, and relevant toolchain versions.
+      placeholder: macOS 15.x, Apple M3, Blood 0.0.26, Swift 6.4
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Documentation or OpenSpec
+        - Engine (Blood)
+        - macOS shell
+        - Build, packaging, or scripts
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output or logs
+      description: Paste error output if useful. Remove credentials, tokens, and private paths.
+      render: shell
+    validations:
+      required: false
