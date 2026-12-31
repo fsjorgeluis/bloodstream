@@ -61,6 +61,17 @@ Bloodstream provides an **optional AI layer that uses a provider the user alread
 - **H4** (spike 0.5): at least two provider adapters working from Blood with streaming, model
   selection, cancellation, and timeout; a clean "no provider configured" state; 0 credentials
   stored by Bloodstream.
+- **V0.3 partial validation (2026-12-31):** the engine-side bridge and RPC surface
+  (`ai.providers.list`, `ai.ask`, `ai.cancel`, streaming notifications, error codes) were
+  implemented in the disposable spike with an optional read-only local config schema, clean
+  zero-provider state, bounded interruptible provider writes, per-provider timeout/cancel,
+  process-group cleanup, and no credential/prompt/response persistence. The **OpenCode ACP**
+  adapter was live-verified against OpenCode v2.6.7 (model listing/selection, plan mode,
+  streaming, cancel, timeout, model rejection); the **generic command-template** adapter was
+  verified with deterministic local fixtures only. H4 remains **pending (partial)**: only one
+  real provider is verified, no second real provider (Claude/Antigravity/other) is validated,
+  and product UI/AI UX, settings, history/context, and MCP are not implemented; the accepted
+  decision above is unchanged.
 - Phase 4: manual check with real installed providers and privacy checklist.
 - If H4 fails: keep the generic command-template adapter only and hide AI commands when no provider
   is configured; register a new ADR for any alternative provider mechanism.

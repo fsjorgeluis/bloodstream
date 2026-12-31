@@ -244,6 +244,65 @@ V0.2 spike additions (protocol version remains `1`, `engineVersion` `0.2.0-spike
   `system.ping`, `query`, and `action.run` do not take that mutex and remain responsive. stdout
   remains JSON-RPC only; extension logs/`print`/diagnostics go to stderr.
 
+V0.3 spike additions (protocol version remains `1`, `engineVersion` `0.3.0-spike`, Blood
+`0.0.26`):
+
+- **Provider configuration (read-only):** optional JSON `schema: 1` at
+  `BLOODSTREAM_AI_CONFIG` or `<data_dir>/ai.json` (missing file = zero providers; the engine
+  never creates/writes it). Top-level `defaultProvider?` and `providers[]`; each entry has unique
+  non-empty `id`, `type` (`"opencode"`/`"command"`), optional `enabled` (default `true`),
+  `name`, `model`, `timeoutMs` (positive ms, default `60000`); OpenCode optional `path`;
+  command required non-empty string `command[]`, optional unique `models[]`. Malformed file-level
+  JSON/schema yields zero providers + stderr diagnostic; invalid entries/duplicate ids skip only
+  that entry. Config is re-read for each `ai.providers.list`/`ai.ask`/selection call. Discovery
+  resolves explicit paths or known OpenCode install locations (`~/.opencode/bin/opencode`,
+  `/opt/homebrew/bin/opencode`, `/usr/local/bin/opencode`) then engine `PATH`, and command
+  executables via explicit path or `PATH`; unavailable enabled providers are listed as
+  `available: false` and never spawned. The spike captures the environment snapshot at
+  composition and expands `~/` with `HOME`.
+- **`ai.providers.list`:** params omitted/`null`/object; other JSON types `-32602`. Result
+  `{providers:[{id, name, available, models?:[{id, name?}]}]}` in configuration order for enabled
+  providers only. Command models come from configured `models`; OpenCode models are enumerated
+  via a short bounded `opencode acp` session (cap `min(timeoutMs, 10000 ms)`) without prompting
+  and omitted on enumeration failure. `models` is omitted when not exposed.
+- **`ai.ask`:** params `{prompt, provider?, model?}` (object; non-empty string prompt; string
+  provider/model; other/non-object params `-32602`). Selection/availability failure or shutting
+  down returns synchronous `-32020 AI_NOT_CONFIGURED` with no notifications/spawn; model
+  acceptance and runtime errors are decided inside the accepted request. Success returns
+  `{requestId}` (`ai-<n>` monotonic) before streaming ordered `ai.delta {requestId, text}`
+  notifications and exactly one terminal `ai.done {requestId}` (normal),
+  `ai.done {requestId, cancelled:true}` (cancel), or
+  `ai.error {requestId, code:-32021, message:"AI_PROVIDER_FAILED"}` /
+  `ai.error {requestId, code:-32022, message:"AI_TIMEOUT"}` (no raw provider output in errors).
+  Model rejection for OpenCode or command templates is terminal `AI_PROVIDER_FAILED` (never
+  synchronous). Requests run concurrently in their own task/process with independent ids.
+- **`ai.cancel`:** params `{requestId}` non-empty string (`-32602` otherwise); active →
+  `{ok:true}` and the request ends with one cancelled `ai.done`; unknown/already terminal →
+  `{ok:false}` with no notification.
+- **Provider contracts:** OpenCode invokes `<path> acp` in `<data_dir>/ai-work` (lazily `0700`)
+  over NDJSON JSON-RPC 2.0: `initialize` → `session/new` (`cwd`, `mcpServers:[]`) → optional
+  `session/set_config_option` model selection → `mode=plan` (read-only) → `session/prompt`;
+  streams `session/update` `agent_message_chunk` text only (thoughts/unrelated updates ignored);
+  `end_turn` = done, `cancelled` = cancelled; cancellation sends `session/cancel` with bounded
+  grace then best-effort `session/delete`; timeout/shutdown abort immediately without session
+  cleanup. Command-template spawns the configured argv directly (no shell), substitutes exact
+  `{model}`/`{prompt}` placeholders, sends prompt via stdin when `{prompt}` is absent, enforces
+  model-template compatibility (`AI_PROVIDER_FAILED` without spawning), streams incremental UTF-8
+  stdout, maps non-zero/invalid UTF-8/spawn/read failures to `AI_PROVIDER_FAILED`, and discards
+  stderr (`Stream.Null`). Both use bounded interruptible `write_some` loops (never blocking
+  `write_all`), an OS timeout backstop, `stderr: Null`, process groups, and unconditional
+  `IoChild.abort()` on every terminal path (including normal completion) so children/grandchildren
+  are reaped. On stdin EOF the engine calls `cancel_all` before joining request tasks so active
+  asks and model enumerations abort/reap and exit promptly.
+- **Privacy/non-persistence:** no credentials/auth files read or stored; child environment
+  inherited untouched; no prompt/response/secret/provider stderr logging or persistence; no AI
+  SQLite tables or history in this slice. **Tested contracts:** OpenCode v2.6.7 (macOS arm64,
+  live check) and local deterministic fixtures for both adapters; command-template has no live
+  second provider yet. **Limitations:** availability means executable present (not authenticated
+  or network-ready); model listing spawns a short ACP process; abrupt `SIGKILL`/power loss may
+  leave an own-group provider child; only engine/RPC surface exists (no Swift panel/AI UX,
+  settings screen, history/context, MCP, or `ai.ask` Lua host function yet).
+
 Example:
 
 ```json
@@ -379,7 +438,7 @@ Built-in adapters (Phase 4):
 
 | Adapter | How it is invoked | Notes |
 |---------|-------------------|-------|
-| **OpenCode** | User's installed `opencode` CLI (non-interactive with streaming/JSON output) | Validate exact flags in slice V0.3; `opencode serve` (HTTP/SSE) as alternative behind the same adapter |
+| **OpenCode** | User's installed `opencode acp` CLI (NDJSON JSON-RPC over stdio) | V0.3 spike tested against OpenCode v2.6.7; read-only `mode=plan`, model config options, `session/cancel`, process-group cleanup; `opencode serve` remains an alternative behind the same adapter |
 | **Claude** | User's installed Claude CLI in non-interactive/streaming mode | Model list depends on what the CLI exposes |
 | **Gemini** | User's installed Gemini CLI in non-interactive/streaming mode | Same |
 | **Custom command** | Command template configured by the user (e.g. `my-ai --model {model} --prompt {prompt}` or prompt via stdin) | Escape hatch for any other tool |
@@ -406,6 +465,15 @@ Rules:
   use its commands.
 - **Adding a provider**: implement one adapter module and test it with the contract fixtures; no
   other component changes.
+
+**V0.3 spike implementation (partial, 2026-12-31):** The engine-side bridge lives in the
+disposable V0.1 spike (`.local/spikes/v0.1-walking-skeleton/engine/src/`) with hexagonal
+domain/ports/usecases and adapters (`ai_config`, `command_template_provider`,
+`opencode_provider`, `ai_provider_bridge`); RPC adds the V0.3 methods/notifications above without
+changing the Swift shell. Command-template and OpenCode adapters are engine-verified (see §6);
+product paths (`apps/`, `engine/`) are unchanged. The live check is partial H4 evidence only:
+OpenCode v2.6.7 is the sole real provider verified, the command-template adapter is
+fixture-verified, and the panel AI UX/settings/history/context/Lua `ai.ask` remain deferred.
 
 ## 9. Permissions and security
 
