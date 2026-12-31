@@ -5,7 +5,8 @@
 > **Read when:** you design or implement views, panel chrome, tokens, themes, or UX changes in
 > `apps/macos/`.
 > **Status:** V1.1 design foundation implemented in product `apps/macos/` (2026-12-31, change
-> `v1-1-search-launch-apps`): tokens, vibrancy panel, hero search, flow hairline, result rows
+> `v1-1-search-launch-apps`; automated checks complete, interactive visual/VoiceOver sign-off
+> pending): tokens, vibrancy panel, hero search, flow hairline, result rows
 > with selection rail, flow bar, pulse glyph, states/copy, accessibility, and adaptation. Accent/
 > appearance settings UI is deferred to V1.3 (settings window) and V6.2 (themes & accessibility);
 > V1.1 establishes the runtime token layer so those settings change values, not structure.

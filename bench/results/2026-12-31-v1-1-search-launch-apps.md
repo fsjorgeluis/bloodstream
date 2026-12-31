@@ -58,7 +58,7 @@
 | Kill/restart persistence + permissions | `usage row survived kill -9 + restart (count=1); data dir 0700, DB 0600; meta.schema_version=1; tables meta,usage` | Pass |
 | App size ≤ 20 MB | `5600 KiB (5.47 MiB)` `du -sk dist/Bloodstream.app` | Pass |
 | Bundle identity/signature | `CFBundleIdentifier com.bloodstream.app`, `CFBundleShortVersionString 2026.1231.0`, `CFBundleVersion 202612310`, `LSMinimumSystemVersion 15.0`, `LSUIElement true`; `codesign --verify --deep --strict` valid; `Contents/MacOS/` has `Bloodstream` + `bloodstream-engine` | Pass |
-| Automated tests | Blood `39` passed / `0` failed; Swift XCTest `16` passed / `0` failed; `scripts/engine_contract_test.sh` passed (32 concurrent correlated responses); `scripts/smoke_rpc.sh` passed | Pass |
+| Automated tests | Blood `39` passed / `0` failed; Swift XCTest `19` passed / `0` failed; `scripts/engine_contract_test.sh` passed (32 concurrent correlated responses); `scripts/smoke_rpc.sh` passed | Pass |
 
 ## Limitations
 

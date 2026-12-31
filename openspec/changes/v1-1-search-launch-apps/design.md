@@ -218,7 +218,7 @@ foundation in the Swift shell only; engine/RPC behavior is unchanged.
   text primary/secondary/tertiary, accent, subtle/glow fills, borders, keycap fill/border, error
   tones, shadow) from the effective `NSAppearance` (light/dark) and Reduce Transparency; geometry
   tokens (`PanelMetrics`) hold width/heights/paddings/radii. Components consume tokens only. The
-  theme initializer already accepts an optional accent/appearance override (Coral default,
+  theme initializer already accepts an optional accent/appearance override (Indigo default `#5B5BD6` light / `#A5B4FC` dark,
   Neutral, System; System/Light/Dark) so V1.3's settings window can change values later without
   component redesign; no settings UI or persistence is added in V1.1.
 - **Panel chrome:** borderless non-activating `NSPanel` remains; content view composes an

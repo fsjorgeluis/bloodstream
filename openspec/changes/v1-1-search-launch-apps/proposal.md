@@ -35,7 +35,7 @@ product packaging, tests, measurements, and documentation.
   translucent vibrating panel, hero search field, flow hairline, app result rows with a selection
   rail, footer keycap hints, original pulse glyph, empty/no-results/engine-error states, automatic
   light/dark adaptation and Reduce Motion/Transparency support. The token layer accepts future
-  accent/appearance overrides, but the settings window to configure accent (`Coral`/`Neutral`/
+  accent/appearance overrides, but the settings window to configure accent (`Indigo`/`Neutral`/
   `System`) and appearance (`System`/`Light`/`Dark`) is deferred to V1.3/V6.2.
 - Add product tests: Blood unit tests for domain/usecases/adapters, RPC contract fixtures in
   `engine/tests/` (request → response/error goldens and stdout purity), and Swift tests for the

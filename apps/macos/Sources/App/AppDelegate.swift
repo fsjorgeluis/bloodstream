@@ -196,7 +196,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController?.engineDidFail()
         var shouldAlert = false
         if case .protocolMismatch = error {
-            shouldAlert = true
+            if !failureAlertShown {
+                failureAlertShown = true
+                shouldAlert = true
+            }
         } else if consecutive >= 3 && !failureAlertShown {
             failureAlertShown = true
             shouldAlert = true
