@@ -1,6 +1,6 @@
 # DESIGN — Bloodstream
 
-> Last updated: 2026-12-30 · Status: draft v0.2 (vertical-slice delivery)
+> Last updated: 2026-12-31 · Status: draft v0.2 (vertical-slice delivery)
 > Related docs: [ROADMAP.md](ROADMAP.md) · [FEATURES.md](FEATURES.md) · [adr/](adr/README.md)
 
 ## 1. Overview and principles
@@ -180,12 +180,12 @@ Path: `~/Library/Application Support/Bloodstream/` (directory permissions `0700`
 
 | Table | Content | Notes |
 |-------|---------|-------|
-| `meta` | schema version, app/engine version | migrations |
+| `meta` | schema version, app/engine version | migrations; V0.2 `schema_version` 2 |
 | `usage` | `item_id`, `last_used`, `count` | ranking |
 | `clipboard` | `id`, `kind`, `text`, `blob_path?`, `hash`, `created_at`, `pinned` | hash dedupe; no confidential items; configurable retention |
 | `snippets` | `id`, `keyword`, `title`, `body`, `updated_at` | placeholders in `body` |
 | `quicklinks` | `id`, `keyword`, `title`, `template` | URL templates |
-| `ext_storage` | `ext_id`, `key`, `value` | per-extension namespace |
+| `ext_storage` | `ext_id`, `key`, `value` | per-extension namespace; `PRIMARY KEY(ext_id, key)`; additive `CREATE TABLE IF NOT EXISTS` + idempotent v1→v2 migration; string keys/values scoped by host layer |
 | `extensions` | `id`, `path`, `enabled`, `granted_permissions` | granted permissions |
 | `chat_history` | `id`, `title`, `provider`, `model`, `messages_json`, `created_at` | Phase 4; deletable |
 | `file_index` | file name index (or separate file) | Phase 5 |
@@ -216,6 +216,7 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `clipboard.ingest` | S→E | `{kind, text?, hash, ts}` | `{ok}` |
 | `clipboard.search` | S→E | `{text, kind?, limit?}` | `{items}` |
 | `ext.run` | S→E | `{commandId, input?}` | `{sessionId}` + initial view via `ui.render` |
+| `extension.run` | S→E | `{extensionId, commandId}` | `{view?, effects:[{kind, value}]}` (V0.2 spike; views `toast`/`text`/`list`; ordered effects `clipboard.write`/`toast`, shell executes them) |
 | `ext.event` | S→E | `{sessionId, event}` | `{ok}` (next view via `ui.render`) |
 | `ai.providers.list` | S→E | `{}` | `{providers:[{id, name, available, models?}]}` (optional; may be cached from settings) |
 | `ai.ask` | S→E | `{prompt, context?, provider?, model?}` | `{requestId}` (stream via notifications) |
@@ -223,6 +224,25 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `ui.render` | E→S (notif.) | `{sessionId, view}` | — |
 | `toast` | E→S (notif.) | `{text, style?}` | — |
 | `ai.delta` / `ai.done` / `ai.error` | E→S (notif.) | `{requestId, ...}` | — |
+
+V0.2 spike additions (protocol version remains `1`, `engineVersion` `0.2.0-spike`):
+
+- `extension.run` validates string `extensionId`/`commandId` (`-32602` otherwise) and preserves
+  request ids. Success result carries `effects` (always present, ordered, possibly empty) and an
+  optional declarative `view` (`{type:"toast", text}`, `{type:"text", text}`, or
+  `{type:"list", items:[{id, title, subtitle?}]}`). Effects are applied by the shell only when the
+  run succeeds; failing runs return no partial effects.
+- Extension application error codes: `-32010 EXT_PERMISSION_DENIED`, `-32011 EXT_SCRIPT_ERROR`,
+  `-32012 EXT_LIMIT_EXCEEDED`, `-32013 EXT_NOT_FOUND`; extension storage (SQLite) backend failures
+  map to the existing `-32603 Internal error` (same as `action.run` storage failures) with no
+  effects even if Lua catches the host error with `pcall`.
+- `query` includes extension command items alongside apps (`id: "extension:<extId>:<commandId>"`,
+  `kind: "extension"`, `title`, `subtitle` = extension name, `path` = extension folder path, numeric
+  `score`, `actions: ["run"]`, `defaultAction: "run"`); combined results share the default 20/smaller
+  `limit` cap.
+- Requests still dispatch concurrently: `extension.run` serializes runs inside the Lua host while
+  `system.ping`, `query`, and `action.run` do not take that mutex and remain responsive. stdout
+  remains JSON-RPC only; extension logs/`print`/diagnostics go to stderr.
 
 Example:
 
@@ -295,10 +315,48 @@ Host design rules:
 - **Declarative UI**: Lua returns a view tree (`list`, `detail`, `form`, `toast`) and the host
   renders it. Actions (`copy`, `open`, `paste`, `refresh`, `submit`, `push`, `pop`) are executed by
   the host after a user gesture. No HTML/JSX.
-- **Async**: if `pkg/lua` cannot suspend/resume the VM inside host functions, slow operations
-  (`net.http`, `ai.ask`) are modeled as: the view returns `loading: true` and the host delivers the
-  result later as an event (`ext.event`). To confirm in slice V0.2.
-- **State**: key-value storage isolated by `id`; no filesystem access without permission.
+- **V0.2 implementation subset (frozen for the spike, validated in H3):** manifest `schema: 1`
+  with `id`, `name`, `version`, `runtime: "lua"`, `permissions`, and non-empty `commands`
+  (`id`, `title`, `keywords`, relative `entry` inside the extension folder); invalid manifests are
+  skipped with stderr diagnostics and a missing extensions directory means zero extensions. The
+  host prelude builds `bs.*` from flat registered host functions (`bs.log`, `bs.storage.get`,
+  `bs.storage.set`, `bs.clipboard.write`, `bs.ui.toast`) and hides `__bs_*`. `storage` requires the
+  `storage` permission, `clipboard.write` requires `clipboard.write`, `ui` requires `ui`; `log`
+  requires none. Checks run before any side effect/effect append; denied calls raise catchable
+  `EXT_PERMISSION_DENIED`; wrong argument types/counts or invalid UTF-8 raise
+  `EXT_SCRIPT_ERROR`; effects are collected in call order and returned to the shell only on
+  success. V0.2 treats manifest-declared permissions as granted (no consent UI yet; Phase 3).
+  Supported views are `toast`, `text`, and `list`; unsupported/invalid shapes fail with
+  `EXT_SCRIPT_ERROR`.
+- **Shell rendering (V0.2):** the engine returns declarative views/effects only; the Swift shell
+  renders extension command rows with a distinct non-app indicator, dispatches `extension.run` on
+  Enter, keeps the panel open while running, executes effects in order (`NSPasteboard` write for
+  `clipboard.write`, visible toast for `toast`), renders read-only `toast`/`text`/`list` views,
+  shows readable inline errors for permission/script/limit failures, and exposes accessibility
+  labels/roles for rows, views, toasts, and errors. The next query clears extension output.
+- **Async (Q2 resolved):** if `pkg/lua` cannot suspend/resume the VM inside host functions, slow
+  operations (`net.http`, `ai.ask`) are modeled as: the view returns `loading: true` and the host
+  delivers the result later as an event (`ext.event`). `pkg/lua` 0.0.26 has no coroutines or
+  reentrant/suspend API; host functions are synchronous and `loading` + event is the documented
+  model, with event transport deferred beyond V0.2.
+- **Limits and lifecycle (Q2 resolved):** `pkg/lua` supports core Lua 5.1 syntax/semantics,
+  closures/upvalues, tail calls, varargs/multi-return, `pcall`/`xpcall`, metatables except
+  `__gc`/`__mode`, string patterns/format, `table`, `math`, and `bit`; it omits `io`, `os`,
+  `debug`, `package`, `require`, `dofile`, `loadfile`, `load`, `loadstring`, userdata, weak tables,
+  finalizers, and coroutines. Every run is bounded deterministically by `max_steps` (200,000),
+  `max_depth` (80), `max_tables` (4,096), and `max_mem_bytes` (8,388,608) plus an injected-clock
+  wall-clock deadline (`RUN_DEADLINE_MS` 100 ms) checked at each host call; there is no wall-clock
+  preemption inside a single `Vm.run`. Limit/deadline errors are uncatchable (`lua.Error` kind
+  `.Limit`), fail with `EXT_LIMIT_EXCEEDED`, clear effects, and discard the VM; uncaught script
+  errors fail with `EXT_SCRIPT_ERROR` and discard the VM. One lazily created VM per extension is
+  reused across commands while resident, bounded by `MAX_RESIDENT_VMS=4` LRU and
+  `IDLE_TTL_SECS=300` idle eviction at run boundaries with `Vm.collect()` on quiescent VMs;
+  storage remains durable across eviction/restart. Runs are serialized by a host mutex while
+  ping/query/action remain concurrent.
+- **State**: key-value storage isolated by `id`; no filesystem access without permission. V0.2
+  persists strings in SQLite `ext_storage(ext_id, key, value)` with `PRIMARY KEY(ext_id, key)`
+  (`schema_version` 2, additive v1→v2 migration); writes complete to the OS file cache before
+  returning (survives engine `kill -9`/restart; power-loss durability is not claimed).
 - **Distribution**: folder/zip with checksum; the extension declares permissions; no native binaries.
 - **AI in extensions**: `ai.ask` goes through the engine's provider adapters; requires `ai.provider`
   permission and first-use confirmation; if no provider is configured, the call fails with
@@ -454,7 +512,12 @@ Main risks in [ROADMAP.md](ROADMAP.md#risks-and-mitigations). Questions to close
 
 - **Q1 (V0.1)** — Panel UI in native Swift or `pkg/ui`? → ADR-0006.
 - **Q2 (V0.2)** — Does `pkg/lua` support reentrant coroutines / async in host functions? Which
-  standard libraries does it expose and which can be disabled? How is a wall-clock timeout applied?
+  standard libraries does it expose and which can be disabled? How is a wall-clock timeout applied? →
+  **Resolved in V0.2:** no coroutines/reentrant host calls; synchronous host functions with a
+  documented `loading` + later-event async model; standard libraries limited to `table`, `string`,
+  `math`, `bit` plus base functions (no `io`/`os`/`debug`/`package`/`require`/`load*`); runaway runs
+  bounded by deterministic `pkg/lua` limits plus host-call deadline checks (no in-run wall-clock
+  preemption). See §7 and `bench/results/2026-12-31-v0-2-lua-host.md`.
 - **Q3 (V0.3)** — What are the stable non-interactive/streaming contracts of the supported provider
   tools (OpenCode, Claude, Gemini)? JSON event formats, model selection, cancellation, exit codes.
   How do they behave with the user's own plan/authentication? Document tested versions.

@@ -9,7 +9,7 @@ or typos).
 | ADR | Title | Status | Date |
 |-----|-------|--------|------|
 | [0001](0001-hybrid-swift-blood-architecture.md) | Hybrid architecture: Swift shell + Blood engine | Accepted | 2026-12-30 |
-| [0002](0002-sandboxed-lua-extensions.md) | Sandboxed Lua extensions with a declarative API | Accepted | 2026-12-30 |
+| [0002](0002-sandboxed-lua-extensions.md) | Sandboxed Lua extensions with a declarative API | Accepted (H3 validated in V0.2) | 2026-12-30 |
 | [0003](0003-user-provided-ai-providers.md) | Optional AI through user-provided providers | Accepted | 2026-12-30 |
 | [0004](0004-jsonrpc-stdio-sidecar.md) | Engine sidecar with JSON-RPC 2.0 over stdio (NDJSON) | Accepted | 2026-12-30 |
 | [0005](0005-validate-thesis-first.md) | Validate the thesis before the MVP (spikes + gate) | Accepted (delivery refined by ADR-0009) | 2026-12-30 |

@@ -1,6 +1,6 @@
 # FEATURES — Bloodstream
 
-> Last updated: 2026-12-30 · Status: draft v0.2
+> Last updated: 2026-12-31 · Status: draft v0.2
 > Related docs: [ROADMAP.md](ROADMAP.md) · [DESIGN.md](DESIGN.md) · [adr/](adr/README.md)
 
 Feature catalog with priority, phase, and status. It is used to decide what gets built and what is
@@ -98,13 +98,13 @@ only when the slice's end-to-end human demo passes on `main`.
 
 | ID | Feature | Priority | Phase | Status | Notes |
 |----|---------|----------|-------|--------|-------|
-| X-01 | Load local extensions (`manifest.json` + Lua) | P1 | 3 | Proposed | Isolated `pkg/lua` VM; see H3 and ADR-0002 |
-| X-02 | Declarative host API: list, detail, form, toast, actions | P1 | 3 | Proposed | Host renders; Lua never draws |
-| X-03 | Explicit permissions and per-VM limits (steps, memory, time) | P1 | 3 | Proposed | Enforced in `lua.Host`, not in Lua |
-| X-04 | Extension commands indexed with keywords | P1 | 3 | Proposed | |
+| X-01 | Load local extensions (`manifest.json` + Lua) | P1 | 3 | In progress | Isolated `pkg/lua` VM; see H3 and ADR-0002. V0.2 spike validates manifest discovery/validation, fixture commands, and failures isolated from app search/engine (human demo passed; product slice V3.1 pending) |
+| X-02 | Declarative host API: list, detail, form, toast, actions | P1 | 3 | In progress | Host renders; Lua never draws. V0.2 spike covers read-only `toast`/`text`/`list` views plus ordered `toast`/`clipboard.write` shell effects (human demo passed); detail/form/actions remain Phase 3 |
+| X-03 | Explicit permissions and per-VM limits (steps, memory, time) | P1 | 3 | In progress | Enforced in `lua.Host`, not in Lua. V0.2 manifest permissions enforced with denial + no side effects/effects; deterministic step/depth/table/memory + host-call deadline limits (`EXT_LIMIT_EXCEEDED`, VM discarded); consent UI stays Phase 3 (human demo passed) |
+| X-04 | Extension commands indexed with keywords | P1 | 3 | In progress | V0.2 deterministic keyword/title matching, combined ranking/limit, and `extension` item shape validated; human demo passed |
 | X-05 | Hotkeys for extension commands | P2 | 3 | Proposed | |
 | X-06 | Manager: install from folder/zip, enable, disable, remove | P2 | 3 | Proposed | |
-| X-07 | Per-extension key-value storage | P1 | 3 | Proposed | Namespaced by `extension.id` |
+| X-07 | Per-extension key-value storage | P1 | 3 | In progress | Namespaced by `extension.id`. V0.2 `ext_storage(ext_id, key, value)` SQLite schema v2, get/set scoped storage, isolation + kill/restart persistence, `0700`/`0600`; human demo passed |
 | X-08 | HTTP with a domain allowlist declared in the manifest | P2 | 3 | Proposed | Requires `net.http` permission |
 | X-09 | `bloodstream new-ext` scaffold and development guide | P2 | 3 | Proposed | |
 | X-10 | Example extensions: notes, converter, ask AI | P1 | 3–4 | Proposed | Validate the API; notes and converter in V3.5, ask AI in V4.4 once `ai.ask` exists |
@@ -170,6 +170,19 @@ same machine in V0.1 and refined per slice. Measurement method in
 | RNF-10 | Extension isolation | No OS/network/file access without permission; an extension failure never takes down the engine | V0.2 / V3.2 |
 | RNF-11 | Platform | macOS 15+ Apple Silicon (Intel best-effort, post-1.0) | V1.1 |
 | RNF-12 | Reliability | Automatic engine restart; no loss of history or settings | V0.1 / V1.1 |
+
+**V0.2 measurement notes (release, reference machine):** RNF-07 — warm `hello` p95 `0.748 ms`
+(p50 `0.584 ms`) and warm `patterns` p95 `0.042 ms` (`N=500`), well under the `≤ 5 ms` budget;
+infinite-loop cut max `0.828 ms` (`N=20`); cold first run supporting data p50 `5.702 ms` / p95
+`6.292 ms` (one launch outlier `265.019 ms`). RNF-10 — permission denial, sandbox globals,
+`pcall`-uncatchable limits/deadline, storage-failure fatality, and concurrent ping/query during an
+in-flight extension run covered by Blood tests; 2,000 mixed fixture runs kept engine RSS bounded
+(`15.72 → 15.81 MiB`). V0.1 regression: RPC ping p95 `0.0356 ms`, panel show p95 `7.55 ms`,
+text-change→results p95 `12.83 ms`, first frame `151.42 ms`, usage persistence after `kill -9`.
+Full method/aggregates: `bench/results/2026-12-31-v0-2-lua-host.md`; interactive human checklist
+passed in `docs/spikes/poc-report.md`. Follow-up human observations fixed: sparse fuzzy app noise
+(`cam` → `Navicat Premium Lite`) now suppressed by an absolute score floor for 3+ char queries,
+and `Enter` activates the selected row when the results table has focus after `Tab`.
 
 ---
 
