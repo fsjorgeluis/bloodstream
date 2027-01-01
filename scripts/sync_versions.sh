@@ -50,7 +50,7 @@ except (KeyError, TypeError) as exc:
 
 if not all(isinstance(value, str) and value for value in (product, blood, swift_version, swift_tools, swift_language, xcode, macos)):
     fail("all version fields must be non-empty strings")
-product_match = re.fullmatch(r"(\d{4})\.(\d{3,4})\.(\d+)(?:-beta\.(\d+))?", product)
+product_match = re.fullmatch(r"(\d{4})\.([1-9]\d{2,3})\.(\d+)(?:-beta\.(\d+))?", product)
 if not product_match:
     fail(f"invalid product version: {product!r}")
 year, month_day, _, _ = product_match.groups()
