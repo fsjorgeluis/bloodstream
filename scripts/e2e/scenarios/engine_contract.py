@@ -44,6 +44,9 @@ class EngineSession:
         self._buffer = b""
         self._pending: dict[Optional[int], object] = {}
         self._next_id = 1
+        self._closed = False
+        self.protocol_errors: list[str] = []
+        self._invalid_log = ctx.artifacts_dir / "engine-invalid-stdout.log"
 
     def _write(self, line: str) -> None:
         if self.proc.poll() is not None:
@@ -65,9 +68,56 @@ class EngineSession:
     def send_raw(self, line: str) -> None:
         self._write(line)
 
+    def _record_invalid(self, text: str, reason: str) -> None:
+        entry = f"{reason}: {text!r}\n"
+        self.protocol_errors.append(entry)
+        try:
+            with self._invalid_log.open("a", encoding="utf-8") as handle:
+                handle.write(entry)
+        except OSError:
+            pass
+
+    def _handle_line(self, raw: bytes, *, raise_on_invalid: bool) -> Optional[dict]:
+        if raw.endswith(b"\r"):
+            raw = raw[:-1]
+        try:
+            text = raw.decode("utf-8", "strict")
+        except UnicodeDecodeError as exc:
+            text = raw.decode("utf-8", "replace")
+            self.transcript.append(text)
+            reason = f"stdout line is not UTF-8: {exc}"
+            self._record_invalid(text, reason)
+            if raise_on_invalid:
+                raise ProtocolViolation(reason) from exc
+            return None
+        if not text.strip():
+            return None
+        self.transcript.append(text)
+        try:
+            message = json.loads(text)
+        except json.JSONDecodeError as exc:
+            reason = f"stdout line is not JSON: {text!r} ({exc})"
+            self._record_invalid(text, reason)
+            if raise_on_invalid:
+                raise ProtocolViolation(reason) from exc
+            return None
+        error = self._message_error(message, text)
+        if error is not None:
+            self._record_invalid(text, error)
+            if raise_on_invalid:
+                raise ProtocolViolation(error)
+            return None
+        return message
+
     def _read_line(self, timeout: float) -> dict:
         deadline = time.monotonic() + timeout
-        while b"\n" not in self._buffer:
+        while True:
+            if b"\n" in self._buffer:
+                raw, self._buffer = self._buffer.split(b"\n", 1)
+                message = self._handle_line(raw, raise_on_invalid=True)
+                if message is not None:
+                    return message
+                continue
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ProtocolViolation("timed out waiting for engine stdout line")
@@ -79,34 +129,52 @@ class EngineSession:
                 status = self.proc.poll()
                 raise ProtocolViolation(f"engine stdout closed (status {status})")
             self._buffer += chunk
-        raw, self._buffer = self._buffer.split(b"\n", 1)
-        if raw.endswith(b"\r"):
-            raw = raw[:-1]
-        text = raw.decode("utf-8", "strict")
-        if not text.strip():
-            return self._read_line(max(0.001, deadline - time.monotonic()))
-        self.transcript.append(text)
-        try:
-            message = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ProtocolViolation(f"stdout line is not JSON: {text!r} ({exc})") from exc
-        self._validate_message(message, text)
-        return message
+
+    def _drain_until_eof(self, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while True:
+            while b"\n" in self._buffer:
+                raw, self._buffer = self._buffer.split(b"\n", 1)
+                self._handle_line(raw, raise_on_invalid=False)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            try:
+                ready, _, _ = select.select([self._stdout_fd], [], [], min(remaining, 0.05))
+            except (OSError, ValueError):
+                return False
+            if not ready:
+                time.sleep(0.005)
+                continue
+            try:
+                chunk = os.read(self._stdout_fd, 65536)
+            except BlockingIOError:
+                continue
+            except OSError:
+                return False
+            if not chunk:
+                if self._buffer:
+                    raw = self._buffer
+                    self._buffer = b""
+                    self._handle_line(raw, raise_on_invalid=False)
+                return True
+            self._buffer += chunk
 
     @staticmethod
-    def _validate_message(message, text: str) -> None:
+    def _message_error(message, text: str) -> Optional[str]:
         if not isinstance(message, dict):
-            raise ProtocolViolation(f"stdout message is not an object: {text!r}")
+            return f"stdout message is not an object: {text!r}"
         if message.get("jsonrpc") != "2.0":
-            raise ProtocolViolation(f"stdout message is not JSON-RPC 2.0: {text!r}")
+            return f"stdout message is not JSON-RPC 2.0: {text!r}"
         if "id" not in message:
-            raise ProtocolViolation(f"stdout message has no id: {text!r}")
+            return f"stdout message has no id: {text!r}"
         if ("result" in message) == ("error" in message):
-            raise ProtocolViolation(f"stdout message must contain exactly one of result/error: {text!r}")
+            return f"stdout message must contain exactly one of result/error: {text!r}"
         if "error" in message:
             error = message["error"]
             if not isinstance(error, dict) or not isinstance(error.get("code"), int) or not isinstance(error.get("message"), str):
-                raise ProtocolViolation(f"malformed JSON-RPC error: {text!r}")
+                return f"malformed JSON-RPC error: {text!r}"
+        return None
 
     def response_for(self, rid: Optional[int], timeout: float = 5.0) -> dict:
         if rid in self._pending:
@@ -133,20 +201,35 @@ class EngineSession:
         return self.response_for(expected_id, timeout=timeout)
 
     def close(self, kill: bool = False) -> None:
+        if self._closed:
+            return
+        self._closed = True
         try:
-            if self.proc.poll() is None:
-                if kill:
+            if kill:
+                if self.proc.poll() is None:
                     self.proc.kill()
-                else:
-                    if self.proc.stdin is not None:
-                        try:
-                            self.proc.stdin.close()
-                        except OSError:
-                            pass
+                try:
+                    self.proc.wait(timeout=2)
+                except Exception:
+                    pass
+                self._drain_until_eof(2.0)
+            else:
+                if self.proc.stdin is not None:
+                    try:
+                        self.proc.stdin.close()
+                    except OSError:
+                        pass
+                self._drain_until_eof(5.0)
+                if self.proc.poll() is None:
                     try:
                         self.proc.wait(timeout=2)
                     except Exception:
                         self.proc.terminate()
+                        try:
+                            self.proc.wait(timeout=2)
+                        except Exception:
+                            self.proc.kill()
+                self._drain_until_eof(0.5)
         finally:
             self._log_handle.close()
 

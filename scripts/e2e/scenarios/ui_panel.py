@@ -413,8 +413,11 @@ def run(ctx: RunContext) -> None:
         bool(cleanup_state["engine_pids"]) and engine_gone,
     )
     runner.check(
-        "app process exited and no E2E app process remains",
-        app_proc is not None and app_proc.poll() is not None and not _any_process_matching(str(app_executable)),
+        "app process exited and E2E process group has no remaining processes",
+        app_proc is not None
+        and app_proc.poll() is not None
+        and not _pid_alive(app_proc.pid)
+        and not _process_group_alive(app_proc.pid),
     )
 
     fixture_absent = not fixture_app.exists() and not Path("/Applications/Fixture.app").exists() and not (Path.home() / "Applications" / "Fixture.app").exists()
@@ -537,14 +540,16 @@ def _pid_alive(pid: int) -> bool:
     return result.returncode == 0 and bool(result.stdout.strip())
 
 
-def _any_process_matching(needle: str) -> bool:
-    try:
-        text = subprocess.run(["/bin/ps", "-axo", "command="], capture_output=True, text=True, timeout=5).stdout
-    except E2EInterrupted:
-        raise
-    except Exception:
+def _process_group_alive(pgid: int) -> bool:
+    if pgid <= 0:
         return False
-    return any(needle in line for line in text.splitlines())
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _create_clipboard_helper(directory: Path) -> Optional[Path]:
