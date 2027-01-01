@@ -1,0 +1,40 @@
+## 1. Calculator core (pure domain)
+
+- [x] 1.1 Add pure calculator domain types and error taxonomy in `engine/core/domain` (value/result/error kinds: syntax/incomplete, division by zero, domain, overflow; no I/O, no new dependencies).
+- [x] 1.2 Implement the canonical tokenizer and precedence parser in `engine/core/domain` for numbers (decimal/scientific), `+ - * / ^ mod`, unary sign, parentheses, implicit multiplication, postfix `!`/`%`/degree markers (`°`), constants `pi`/`e`, function calls, and the exact incomplete-vs-error classification rule.
+- [x] 1.3 Implement the evaluator with `f64` semantics: precedence/associativity (left except right-associative `^`, e.g. `2^3^2 = 512`), percentage rules (standalone/multiplicative `%`, additive `A±B%`, `X% of Y`), scientific functions (`sqrt`, `cbrt`, `abs`, `round`, `floor`, `ceil`, `min`, `max`, `mod`, `ln`, `log`, `exp`, trig/inverse/hyperbolic, factorial/combinatorics), angle syntax (`°`/`grados`/`degrees` postfix degree marker, `rad(x)` degrees→radians, `deg(x)` radians→degrees), finite checks, and domain errors.
+- [x] 1.4 Implement the exact canonical engine result formatter: in-range zero or `1e-9 ≤ |x| < 1e15`, out-of-range error otherwise, round to 12 significant decimal digits half-away-from-zero, plain dot-decimal with no grouping/exponent, leading `0` below 1, trailing zeros stripped, `-0` → `0`; expose `copyValue` and canonical normalized-expression serialization (`calc:<expr>`, lowercase functions, no whitespace, explicit `*`, canonical literals, attached `%`/`°`); locale-aware display formatting belongs to the shell (task 4.2).
+- [x] 1.5 Add colocated Blood unit/property tests covering arithmetic/precedence (`-2^2` vs `(-2)^2`), parentheses, implicit multiplication, percentages, all functions, domain/overflow/div-by-zero errors, formatting (`0.1+0.2`), and no-crash fuzz over malformed inputs; run `(cd engine && blood check && blood test)`.
+
+## 2. Deterministic ES/EN math phrases
+
+- [x] 2.1 Add data-driven phrase tables in `engine/core/domain` for Spanish and English: prefixes (`cuanto es`/`cuánto es`/`what is`/`calculate`), word operators, `elevado a`/`to the power of`, squares/cubes (`al cuadrado`/`al cubo`/`squared`/`cubed`), `mitad/doble/triple`/`half of`/`double`/`triple`, square/cube roots, percentage phrases, and spelled-out numbers (at least 0–999,999 plus the phrase set's fractions).
+- [x] 2.2 Implement phrase normalization (case/diacritic folding, prefix stripping, longest-match resolution such as `por ciento` before `por`, mapping to canonical tokens with the exact lowering rules in the calculator canonical-serialization requirement, including `grados`/`degrees` → `°`) and connect it to the same canonical parser/evaluator.
+- [x] 2.3 Add tests for the spec's Spanish and English phrase scenarios, accent/case variants, longest-match ambiguity, unrecognized non-math text returning no calculator result, and phrase-table extensibility; run Blood checks/tests green.
+
+## 3. Query integration and RPC contract
+
+- [x] 3.1 Add query orchestration with the exact classification rule: calculator-like token stream (all tokens in vocabulary — numbers, operators, functions/constants, parentheses, argument commas, `%`/`°`, recognized phrases — and at least one signal including unmatched `)`); complete valid expression/phrase → leading `kind:"calculator"` item (`status:"ok"`, `title` canonical plain result same as `copyValue`, `subtitle` canonical serialization, `copyValue`, `actions:["copy"]`, `defaultAction:"copy"`); end-of-input-only operand/closing-delimiter failures (`2+`, `2*`, `sin(`, `(2+3`, `2++`) → no calculator item; all other parse/eval failures (`2+*3`, `)`, `sqrt()`, `sqrt(1,2)`, `1/0`, `sqrt(-1)`) → calculator error item (`status:"error"`, readable reason, no `copyValue`, no actions, `id:"calc:error:<normalized-input>"`); non-calculator text (`calc`, `ter`) and unknown identifiers (`foo(1)`) → no calculator item; app ranking unchanged below.
+- [x] 3.2 Enforce total `limit` with a calculator item present (calculator item counts toward the cap; app ranking remains unchanged) and keep empty/whitespace queries returning `{items:[]}`.
+- [x] 3.3 Update the RPC adapter serialization so calculator items emit the new fields while app item JSON stays byte-compatible with existing fixtures; no new RPC method or error code.
+- [x] 3.4 Update/add RPC contract fixtures and golden tests: calculator success items with canonical id/subtitle (`2+2`, `cuanto es 2 mas 2`, `square root of 81`, `20% de 150`, `sin(30 grados)`), calculator error item (`1/0`, `2+*3`, `)`, `sqrt(1,2)`) with canonical error id, incomplete inputs (`2+`, `sin(`, `(2+3`, `2++`) have no calculator item, non-calculator query and unknown identifier (`calc`, `ter`, `foo(1)`) have no calculator item and unchanged app items, `limit:1` returns only the calculator item, malformed params unchanged; run engine tests green.
+
+## 4. Shell presentation and clipboard
+
+- [x] 4.1 Keep the existing required `AppResult` fields (`kind`, `path`, `score`) and add only optional calculator fields (`status`, `copyValue`) in `apps/macos/Sources/EngineClient/DTOs.swift`; calculator items carry `path:""`/`score:0` per the RPC contract, error items omit `copyValue`, and app items omit `status`/`copyValue`. Add decode tests for calculator success/error items and unchanged app items.
+- [x] 4.2 Render calculator result and error rows in `PanelController` with existing theme/metrics/row anatomy (result title = locale-formatted result over canonical `copyValue`, subtitle = normalized expression; error row = readable reason, no numeric result), using locale-aware display separators via Foundation while copy uses canonical `copyValue`; footer hint shows `↵ Copy` when a calculator result row is selected.
+- [x] 4.3 Handle Enter on selected calculator result: copy `copyValue` via `NSPasteboard`, do not send `action.run`, do not hide the panel, do not open an app; error row Enter is a no-op; app row Enter behavior unchanged. Add Swift tests covering these paths and selection/navigation regression.
+- [x] 4.4 Add accessibility labels for calculator result/error rows (result + expression / error reason) and verify VoiceOver semantics in tests or documented manual check.
+
+## 5. Planning docs and deferred destinations
+
+- [x] 5.1 Update `docs/ROADMAP.md`: mark V1.2/Phase 1 in progress; verify the existing V4.6 semantic math via optional AI row and post-1.0 L-12 rows `V7.1 Unit conversion` and `V7.2 Currency & live conversion` retain the spec's scope boundaries without adding duplicate rows.
+- [x] 5.2 Update `docs/FEATURES.md`: L-11 in progress/Done with slice notes; L-12 destination slices V7.1/V7.2 and network opt-in note; document the V4.x boundary for open-ended NL math.
+- [x] 5.3 Update `docs/DESIGN.md` (calculator domain policy, query item contract, numeric/formatting rules) and `docs/UI_DESIGN.md` (calculator result/error row anatomy and copy behavior, canonical copy strings).
+
+## 6. Verification and trend recording
+
+- [x] 6.1 Run `(cd engine && blood check && blood test)`, `(cd apps/macos && swift build -c release && swift test)`, `scripts/engine_contract_test.sh`, `scripts/smoke_rpc.sh`, `scripts/verify_state.sh`; fix until green.
+- [x] 6.2 Add a calculator case corpus (symbolic + ES/EN phrases + errors) and run both the existing app accuracy suite (must not regress) and the calculator corpus; record results in `.local/bench/launcher-bench/state/bloodstream/` readiness.
+- [x] 6.3 Re-run `scripts/bench_v1_1.sh snapshot` and `BENCH_RUNS=100 scripts/bench_v1_1.sh app`; verify RNF latency budgets (engine ready ≤150 ms, ping p95 ≤2 ms, panel show p95 ≤50 ms, text→results p95 ≤16 ms, first frame ≤500 ms, app ≤20 MB) and append a trend row for the slice.
+- [x] 6.4 Record aggregates/method/limitations in `bench/results/YYYY-MM-DD-v1-2-calculator.md` and complete the human demo checklist (expressions, parentheses, `%`, functions, ES/EN phrases, invalid input error, Enter copies, apps still launch, panel stays/behaves), marking tasks complete only when verified.

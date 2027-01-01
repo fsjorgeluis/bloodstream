@@ -155,7 +155,10 @@ final class ResultRowView: NSTableCellView {
         self.icon = icon
         self.theme = theme
         self.isSelectedRow = isSelected
-        setAccessibilityLabel(PanelStrings.rowAccessibilityLabel(title: displayTitle, subtitle: app.subtitle))
+        let accessibilityLabel = app.kind == "calculator"
+            ? PanelStrings.calculatorRowAccessibilityLabel(status: app.status, title: displayTitle, expression: app.subtitle)
+            : PanelStrings.rowAccessibilityLabel(title: displayTitle, subtitle: app.subtitle)
+        setAccessibilityLabel(accessibilityLabel)
         setAccessibilitySelected(isSelected)
         needsDisplay = true
     }

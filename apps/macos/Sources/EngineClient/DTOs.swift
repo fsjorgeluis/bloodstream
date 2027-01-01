@@ -9,9 +9,11 @@ struct AppResult: Codable, Equatable {
     let score: Double
     let actions: [String]
     let defaultAction: String
+    let status: String?
+    let copyValue: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, subtitle, path, score, actions, defaultAction
+        case id, kind, title, subtitle, path, score, actions, defaultAction, status, copyValue
     }
 }
 

@@ -119,6 +119,22 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(FlowBarModel.hints(for: unavailable.flowBar).map(\.isEnabled), [false, false, true])
     }
 
+    func testEnterActionCopiesCalculatorResultsIgnoresErrorsAndKeepsAppLaunch() throws {
+        let success = try JSONDecoder().decode(AppResult.self, from: Data("""
+        {"id":"calc:2+2","kind":"calculator","title":"4","subtitle":"2+2","path":"","score":0,"actions":["copy"],"defaultAction":"copy","status":"ok","copyValue":"4"}
+        """.utf8))
+        XCTAssertEqual(SelectedResultAction.resolve(success), .copy("4"))
+
+        let error = try JSONDecoder().decode(AppResult.self, from: Data("""
+        {"id":"calc:error:1/0","kind":"calculator","title":"Division by zero","subtitle":"1/0","path":"","score":0,"actions":[],"defaultAction":"","status":"error"}
+        """.utf8))
+        XCTAssertEqual(SelectedResultAction.resolve(error), .none)
+
+        let app = try sampleApp()
+        XCTAssertEqual(SelectedResultAction.resolve(app), .run(id: app.id, action: "open"))
+        XCTAssertEqual(PanelSelection.clamped(current: 0, delta: 1, count: 2), 1)
+    }
+
     func testCanonicalCopyAndAccessibilityLabels() {
         XCTAssertEqual(PanelStrings.searchPlaceholder, "Search applications…")
         XCTAssertEqual(PanelStrings.searchAccessibilityLabel, "Search applications")
@@ -126,6 +142,14 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(PanelStrings.engineErrorBody, "Bloodstream can’t reach its search engine. It will retry automatically.")
         XCTAssertEqual(PanelStrings.rowAccessibilityLabel(title: "Terminal", subtitle: "Utilities"), "Terminal, Utilities, application")
         XCTAssertEqual(PanelStrings.rowAccessibilityLabel(title: "Terminal", subtitle: ""), "Terminal, application")
+        XCTAssertEqual(
+            PanelStrings.calculatorRowAccessibilityLabel(status: "ok", title: "4", expression: "2+2"),
+            "Calculator result: 4, expression 2+2"
+        )
+        XCTAssertEqual(
+            PanelStrings.calculatorRowAccessibilityLabel(status: "error", title: "Division by zero", expression: "1/0"),
+            "Calculator error: Division by zero"
+        )
 
         let hints = FlowBarModel.hints(for: .results)
         XCTAssertEqual(hints.map(\.keyGlyph), ["↑↓", "↵", "Esc"])

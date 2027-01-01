@@ -21,12 +21,14 @@ enum PanelStrings {
 
     static let footerNavigateLabel = "Navigate"
     static let footerOpenLabel = "Open"
+    static let footerCopyLabel = "Copy"
     static let footerCloseLabel = "Close"
     static let footerNavigateKeyGlyph = "↑↓"
     static let footerOpenKeyGlyph = "↵"
     static let footerCloseKeyGlyph = "Esc"
     static let footerNavigateAccessibilityLabel = "Navigate, Up Arrow Down Arrow"
     static let footerOpenAccessibilityLabel = "Open, Return"
+    static let footerCopyAccessibilityLabel = "Copy result, Return"
     static let footerCloseAccessibilityLabel = "Close, Escape"
 
     static let resultsAccessibilityLabel = "Results"
@@ -37,5 +39,12 @@ enum PanelStrings {
             return "\(title), application"
         }
         return "\(title), \(trimmedSubtitle), application"
+    }
+
+    static func calculatorRowAccessibilityLabel(status: String?, title: String, expression: String) -> String {
+        if status == "error" {
+            return "Calculator error: \(title)"
+        }
+        return "Calculator result: \(title), expression \(expression)"
     }
 }

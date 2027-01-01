@@ -18,10 +18,9 @@ extensions — all from the keyboard, without switching context.
 
 No account. No subscription. No telemetry.
 
-> **Status:** Bloodstream is in early development (Phase 1 — launcher MVP). V1.1 is the first
-> product slice: a local app launcher that searches and opens applications on your Mac. Lua
-> extensions, AI providers, calculator, settings, and file search arrive in later slices. See the
-> [roadmap](docs/ROADMAP.md) for what is coming next.
+> **Status:** Bloodstream is in early development (Phase 1 — launcher MVP). V1.2 adds a numeric
+> calculator to the V1.1 local app launcher. Settings, Lua extensions, AI providers, and file search
+> arrive in later slices. See the [roadmap](docs/ROADMAP.md) for what is coming next.
 
 ## Why Bloodstream
 
@@ -77,7 +76,7 @@ Full detail: [docs/ROADMAP.md](docs/ROADMAP.md).
 - [docs/UI_DESIGN.md](docs/UI_DESIGN.md) — visual language, tokens, panel anatomy, and UI copy.
 - [docs/adr/README.md](docs/adr/README.md) — architecture decision records.
 
-## Development (V1.1)
+## Development (V1.2)
 
 Requirements: macOS 15+ Apple Silicon. Product and build tool versions are tracked in
 [`versions.json`](versions.json) and synchronized into the native manifests by

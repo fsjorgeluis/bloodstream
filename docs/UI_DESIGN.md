@@ -4,8 +4,9 @@
 > components, states, copy, appearance preferences, and verification of the native macOS shell.
 > **Read when:** you design or implement views, panel chrome, tokens, themes, or UX changes in
 > `apps/macos/`.
-> **Status:** V1.1 design foundation implemented in product `apps/macos/` (2026-12-31, change
-> `v1-1-search-launch-apps`), with automated checks and human visual/VoiceOver sign-off complete
+> **Status:** V1.2 calculator presentation implemented in product `apps/macos/`; V1.1 design
+> foundation implemented in product `apps/macos/` (change `v1-1-search-launch-apps`), with
+> automated checks and human visual/VoiceOver sign-off complete
 > (2027-01-01): tokens, vibrancy panel, hero search, flow hairline, result rows
 > with selection rail, flow bar, pulse glyph, states/copy, accessibility, and adaptation. Accent/
 > appearance settings UI is deferred to V1.3 (settings window) and V6.2 (themes & accessibility);
@@ -175,7 +176,8 @@ V1.1.
 | `FlowHairline` | V1.1 | 1 pt horizontal line, full width; accent gradient 55% → 0% left to right; uses `accent` token (neutral in Neutral accent mode) | default; error (uses error tone) | Decorative (`isAccessibilityElement = false`); no animation |
 | `PulseGlyph` | V1.1 | 16 pt box: 12 pt open ring arc (270°, 1.5 pt stroke, rounded caps, opening trailing) + 4 pt solid center dot, accent-colored | idle; pulse-once on open/query; error (error color); disabled when Reduce Motion | Decorative; hidden from VoiceOver; no continuous animation; never the only error signal |
 | `ResultsList` + `ResultRow` | V1.1 | Scroll view (`overlay` scroller, autohide), list padding 6/4 pt, each row 48 pt tall: 28 pt app icon, 12 pt gap, title 14 pt semibold + subtitle 12 pt regular stacked; selected row has 10 pt rounded `accent.subtle` fill inset 2 pt vertically/6 pt horizontally and a 3 pt `accent` selection rail at the leading edge (3 pt inside the fill, height 60% of row centered); unselected rows transparent | default; selected; hover (optional faint neutral fill); scrolled-out/into view; loading/warm catalog (rows appear when ready) | Row is an accessibility element with label `"<title>, <subtitle>, application"` and selected state; arrow keys move selection and keep it visible; up to 20 rows exist with 8 visible without scrolling; app icon is decorative next to the title |
-| `FlowBar` | V1.1 | 38 pt tall footer above a 1 pt `border.hairline`; horizontal 14 pt padding; keycap chips: key glyph in `type.keycap` inside 18 pt-high rounded keycap + label in `type.footerLabel`; groups `↑↓ Navigate`, `↵ Open`, `Esc Close` separated by 14 pt; trailing `PulseGlyph` at 60% opacity | results visible (all three hints); empty query (keys still shown; `↵ Open` dimmed); no-results (`↵ Open` dimmed); error (`↵`/`Esc` remain, `↑↓` and open dimmed) | Each hint is one accessibility element with label `"Navigate, Up Arrow Down Arrow"`, `"Open, Return"`, `"Close, Escape"`; keycaps are never the sole carrier of meaning; hints are non-interactive in V1.1 |
+| `CalculatorResultRow` | V1.2 | Reuses the 48 pt result row anatomy and selection rail; SF Symbol `function` for a result and `exclamationmark.triangle` for an error; result title uses locale separators while subtitle stays the normalized expression | selected success; unselected success; selected error; unselected error | Success copies canonical engine `copyValue` with Enter and keeps the panel open; error has no numeric value and Enter is a no-op; VoiceOver announces result plus expression or the error reason |
+| `FlowBar` | V1.1 / V1.2 | 38 pt tall footer above a 1 pt `border.hairline`; horizontal 14 pt padding; keycap chips: key glyph in `type.keycap` inside 18 pt-high rounded keycap + label in `type.footerLabel`; groups `↑↓ Navigate`, `↵ Open` or `↵ Copy`, `Esc Close` separated by 14 pt; trailing `PulseGlyph` at 60% opacity | app results; calculator success (`↵ Copy`); calculator error (`↵` disabled); empty query; no-results; engine error | Each hint is one accessibility element; calculator copy is canonical and leaves the panel open |
 | `NoResultsState` | V1.1 | Centered block in list viewport area (min height 120 pt): `type.stateTitle` `No applications match “{query}”` plus optional `type.stateBody` `Try a different name.`; no illustration | visible only for non-empty query with zero results | Announced via `NSAccessibility` live region/status; `Enter` does nothing (spec); query text included verbatim with typographic quotes |
 | `EngineErrorState` | V1.1 | Inline state replacing the list: error-colored pulse glyph, `type.stateTitle` `Engine unavailable`, `type.stateBody` `Bloodstream can’t reach its search engine. It will retry automatically.`; error tone on hairline/pulse; footer keeps `Esc Close` | shown when engine is unavailable/handshake fails; clears when engine recovers | `NSAccessibility` role/status with error text; repeated launch failures also surface the shell's visible alert; panel remains dismissible with `Esc`; no raw stderr/JSON shown to the user |
 
@@ -187,9 +189,11 @@ All user-visible strings live in `PanelStrings` (English). Canonical copy:
 |---|---|---|---|
 | Empty query | `Search applications…` | — | List area collapses to zero height; panel shows search, hairline, footer |
 | Results | app title / app subtitle = parent folder name | — | Subtitle comes from engine `subtitle`; no invented metadata |
+| Calculator result | Locale-formatted numeric result / canonical expression | — | Enter copies the canonical dot-decimal value and keeps the panel visible |
+| Calculator error | Readable error reason / normalized expression | — | No numeric result; Enter is a no-op |
 | No results | `No applications match “{query}”` | `Try a different name.` | `Enter` does nothing; query remains editable |
 | Engine error | `Engine unavailable` | `Bloodstream can’t reach its search engine. It will retry automatically.` | `Esc` still hides the panel; recovery restores normal results |
-| Footer hints | `Navigate` (`↑↓`) · `Open` (`↵`) · `Close` (`Esc`) | — | Accessible labels include the key names |
+| Footer hints | `Navigate` (`↑↓`) · `Open` (`↵`) or `Copy` (`↵`) · `Close` (`Esc`) | — | The selected calculator success row changes `Open` to `Copy`; errors disable Enter; accessible labels include the key names |
 
 No toasts, badges, banners, status dots, or progress spinners are part of V1.1. Loading is covered
 by the engine's existing warm-catalog behavior; the pulse glyph may show its single non-looping
@@ -250,5 +254,6 @@ panel follows the system appearance and default Indigo accent with no settings U
 | Slice | Design scope | Status |
 |---|---|---|
 | V1.1 | Foundation: tokens, vibrancy panel, hero search, flow hairline, result rows with selection rail, flow bar with keycaps, empty/no-results/error states, Pulse glyph, accessibility/adaptation, benchmark verification | Implemented in V1.1 (`v1-1-search-launch-apps`), human sign-off passed 2027-01-01 |
+| V1.2 | Calculator result/error rows, locale display with canonical copy strings, Enter-to-copy, VoiceOver labels | Implemented; user demo passed 2027-01-01 |
 | V1.3 | Settings window: Accent (`Indigo`/`Neutral`/`System`) and Appearance (`System`/`Light`/`Dark`) preferences, persisted | Planned |
 | V6.2 | Themes, transparency preference, VoiceOver/theme QA, onboarding polish | Planned |

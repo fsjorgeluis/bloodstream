@@ -266,6 +266,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
         } else {
             tableView.deselectAll(nil)
         }
+        updateFlowBarForSelection()
         refreshVisibleRows()
         updateTableViewDocumentFrame()
 
@@ -304,6 +305,21 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
             if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ResultRowView {
                 cell.setSelectedState(tableView.selectedRow == row, theme: theme)
             }
+        }
+    }
+
+    private func updateFlowBarForSelection() {
+        let selected = tableView.selectedRow
+        let items = querySession.results
+        guard selected >= 0, selected < items.count else {
+            flowBar.update(theme: theme, state: presentation.flowBar)
+            return
+        }
+        let item = items[selected]
+        if item.kind == "calculator" {
+            flowBar.update(theme: theme, state: item.status == "ok" ? .calculatorResult : .calculatorError)
+        } else {
+            flowBar.update(theme: theme, state: presentation.flowBar)
         }
     }
 
@@ -642,8 +658,14 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
         let current = querySession.results
         guard row >= 0, row < current.count else { return }
         let app = current[row]
-        let action = app.defaultAction.isEmpty ? "open" : app.defaultAction
-        engineClient.runAction(id: app.id, action: action) { [weak self] result in
+        let selectedAction = SelectedResultAction.resolve(app)
+        if case .copy(let value) = selectedAction {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(value, forType: .string)
+            return
+        }
+        guard case .run(let id, let action) = selectedAction else { return }
+        engineClient.runAction(id: id, action: action) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let effect):
@@ -696,10 +718,16 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
             cell = ResultRowView(frame: .zero)
             cell.identifier = NSUserInterfaceItemIdentifier("AppRow")
         }
+        let isCalculator = app.kind == "calculator"
+        let iconName = app.status == "error" ? "exclamationmark.triangle" : "function"
+        let rowIcon = isCalculator
+            ? (NSImage(systemSymbolName: iconName, accessibilityDescription: nil) ?? NSImage(size: NSSize(width: PanelMetrics.iconSize, height: PanelMetrics.iconSize)))
+            : icon(for: app.path)
+        rowIcon.size = NSSize(width: PanelMetrics.iconSize, height: PanelMetrics.iconSize)
         cell.configure(
             with: app,
-            displayTitle: LocalizedAppName.displayTitle(forAppAtPath: app.path, fallback: app.title),
-            icon: icon(for: app.path),
+            displayTitle: displayTitle(for: app),
+            icon: rowIcon,
             theme: theme,
             isSelected: tableView.selectedRow == row
         )
@@ -717,6 +745,22 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
         if selected >= 0 {
             tableView.scrollRowToVisible(selected)
         }
+        updateFlowBarForSelection()
+    }
+
+    private func displayTitle(for result: AppResult) -> String {
+        guard result.kind == "calculator", result.status == "ok", let copyValue = result.copyValue,
+              let value = Double(copyValue) else {
+            if result.kind == "calculator" { return result.title }
+            return LocalizedAppName.displayTitle(forAppAtPath: result.path, fallback: result.title)
+        }
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.maximumSignificantDigits = 12
+        formatter.minimumSignificantDigits = 1
+        return formatter.string(from: NSNumber(value: value)) ?? result.title
     }
 
     private func icon(for path: String) -> NSImage {

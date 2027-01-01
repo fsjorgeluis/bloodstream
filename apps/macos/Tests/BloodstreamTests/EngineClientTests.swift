@@ -31,6 +31,29 @@ final class EngineClientTests: XCTestCase {
         return url
     }
 
+    func testAppResultDecodesCalculatorSuccessErrorAndLegacyAppShapes() throws {
+        let decoder = JSONDecoder()
+        let success = try decoder.decode(AppResult.self, from: Data("""
+        {"id":"calc:2+2","kind":"calculator","title":"4","subtitle":"2+2","path":"","score":0,"actions":["copy"],"defaultAction":"copy","status":"ok","copyValue":"4"}
+        """.utf8))
+        XCTAssertEqual(success.status, "ok")
+        XCTAssertEqual(success.copyValue, "4")
+        XCTAssertEqual(success.path, "")
+        XCTAssertEqual(success.score, 0)
+
+        let error = try decoder.decode(AppResult.self, from: Data("""
+        {"id":"calc:error:1/0","kind":"calculator","title":"Division by zero","subtitle":"1/0","path":"","score":0,"actions":[],"defaultAction":"","status":"error"}
+        """.utf8))
+        XCTAssertEqual(error.status, "error")
+        XCTAssertNil(error.copyValue)
+
+        let app = try decoder.decode(AppResult.self, from: Data("""
+        {"id":"app:/Applications/Terminal.app","kind":"app","title":"Terminal","subtitle":"Applications","path":"/Applications/Terminal.app","score":42,"actions":["open"],"defaultAction":"open"}
+        """.utf8))
+        XCTAssertNil(app.status)
+        XCTAssertNil(app.copyValue)
+    }
+
     func testDefaultShellVersionIsProductVersion() {
         XCTAssertEqual(EngineClient.defaultShellVersion, ProjectVersions.current.product)
         XCTAssertEqual(EngineClient.defaultProtocol, 1)

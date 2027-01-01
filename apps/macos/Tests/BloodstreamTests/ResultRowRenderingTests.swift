@@ -26,7 +26,9 @@ final class ResultRowRenderingTests: XCTestCase {
             path: "/tmp/Test.app",
             score: 1,
             actions: ["open"],
-            defaultAction: "open"
+            defaultAction: "open",
+            status: nil,
+            copyValue: nil
         )
         row.configure(with: app, displayTitle: "Test", icon: twoToneIcon(), theme: theme, isSelected: false)
         row.layoutSubtreeIfNeeded()
