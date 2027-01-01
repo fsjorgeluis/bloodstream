@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from ..harness import CommandError, RunContext
+from ..harness import CommandError, E2EInterrupted, RunContext
 
 NAME = "ui-panel"
 DESCRIPTION = "Real signed app UI driver (panel query/calculator/navigation/fixture open/copy/hide); local GUI session only"
@@ -58,13 +58,14 @@ int main(int argc, const char *argv[]) {
             return 0;
         }
         if ([command isEqualToString:@"restore"]) {
+            if (argc < 3) return 4;
+            long expectedChangeCount = strtol(argv[2], NULL, 10);
             NSData *input = [[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile];
             NSError *error = nil;
             id parsed = [NSJSONSerialization JSONObjectWithData:input options:0 error:&error];
             if (![parsed isKindOfClass:[NSDictionary class]]) return 4;
             NSArray *items = parsed[@"items"];
             if (![items isKindOfClass:[NSArray class]]) return 4;
-            [pasteboard clearContents];
             NSMutableArray *restored = [NSMutableArray array];
             for (NSDictionary *entry in items) {
                 NSDictionary *types = entry[@"types"];
@@ -76,6 +77,8 @@ int main(int argc, const char *argv[]) {
                 }
                 [restored addObject:item];
             }
+            if (pasteboard.changeCount != expectedChangeCount) return 6;
+            [pasteboard clearContents];
             if (restored.count > 0) {
                 BOOL ok = [pasteboard writeObjects:restored];
                 if (!ok) return 5;
@@ -128,20 +131,46 @@ def run(ctx: RunContext) -> None:
 
     real_defaults_before = _defaults_export("com.bloodstream.app")
     clipboard_helper = _create_clipboard_helper(work / "clipboard-helper-tool")
-    clipboard_snapshot = _clipboard_snapshot(clipboard_helper) if clipboard_helper is not None else None
-    runner.check(
-        "clipboard snapshot helper available (preserves all pasteboard item types)",
-        clipboard_helper is not None and clipboard_snapshot is not None,
-    )
+    clipboard_probe_ok = clipboard_helper is not None and _clipboard_snapshot(clipboard_helper) is not None
+    if not runner.check("clipboard snapshot helper available (preserves all pasteboard item types)", clipboard_probe_ok):
+        return
+    clipboard_ready_path = ui_out / "clipboard-ready.json"
+    clipboard_ack_path = ui_out / "clipboard-ack.json"
     clipboard_arm_path = ui_out / "clipboard-arm.json"
 
     cleanup_state = {"fixture": False, "suite": False, "engine_pids": set()}
     clipboard_state = {
+        "snapshot": None,
+        "last_ready_nonce": None,
         "driver_attempted": False,
         "driver_safe": False,
         "done": False,
         "fallback_status": "not_checked",
     }
+
+    def handle_clipboard_handshake() -> None:
+        if not clipboard_ready_path.is_file():
+            return
+        try:
+            ready = json.loads(clipboard_ready_path.read_text(encoding="utf-8"))
+            nonce = ready.get("nonce")
+            pre_count = ready.get("preWriteChangeCount")
+        except E2EInterrupted:
+            raise
+        except Exception:
+            return
+        if not isinstance(nonce, str) or not isinstance(pre_count, int) or clipboard_state["last_ready_nonce"] == nonce:
+            return
+        clipboard_state["last_ready_nonce"] = nonce
+        snapshot = _clipboard_snapshot(clipboard_helper)
+        if snapshot is None:
+            _write_json_atomic(clipboard_ack_path, {"nonce": nonce, "changeCount": -1})
+            return
+        if snapshot["changeCount"] == pre_count:
+            clipboard_state["snapshot"] = snapshot
+            _write_json_atomic(clipboard_ack_path, {"nonce": nonce, "changeCount": snapshot["changeCount"]})
+        else:
+            _write_json_atomic(clipboard_ack_path, {"nonce": nonce, "changeCount": snapshot["changeCount"]})
 
     def cleanup_clipboard_fallback() -> None:
         if clipboard_state["done"]:
@@ -156,24 +185,26 @@ def run(ctx: RunContext) -> None:
         if not clipboard_arm_path.is_file():
             clipboard_state["fallback_status"] = "no_driver_write"
             return
-        if clipboard_helper is None or clipboard_snapshot is None:
-            clipboard_state["fallback_status"] = "helper_unavailable"
-            return
+        snapshot = clipboard_state["snapshot"]
         try:
             arm = json.loads(clipboard_arm_path.read_text(encoding="utf-8"))
             expected_change_count = int(arm["changeCount"])
+            backup_change_count = int(arm["backupChangeCount"])
+        except E2EInterrupted:
+            raise
         except Exception:
             clipboard_state["fallback_status"] = "arm_unreadable"
             return
-        current_change_count = _clipboard_change_count(clipboard_helper)
-        if current_change_count is None:
-            clipboard_state["fallback_status"] = "inspection_failed"
+        if not isinstance(snapshot, dict) or snapshot.get("changeCount") != backup_change_count:
+            clipboard_state["fallback_status"] = "snapshot_mismatch"
             return
-        if current_change_count != expected_change_count:
+        outcome = _clipboard_restore(clipboard_helper, snapshot, expected_change_count)
+        if outcome == "restored":
+            clipboard_state["fallback_status"] = "restored"
+        elif outcome == "skipped":
             clipboard_state["fallback_status"] = "newer_copy_preserved"
-            return
-        restored = _clipboard_restore(clipboard_helper, clipboard_snapshot)
-        clipboard_state["fallback_status"] = "restored" if restored else "restore_failed"
+        else:
+            clipboard_state["fallback_status"] = "restore_failed"
 
     def cleanup_fixture() -> None:
         if cleanup_state["fixture"]:
@@ -259,6 +290,7 @@ def run(ctx: RunContext) -> None:
         deadline = time.monotonic() + 40.0
         app_exited = False
         while time.monotonic() < deadline:
+            handle_clipboard_handshake()
             _collect_engine_children(app_proc.pid, cleanup_state["engine_pids"])
             if app_proc.poll() is not None:
                 app_exited = True
@@ -274,12 +306,16 @@ def run(ctx: RunContext) -> None:
             ctx.stop_process(app_proc)
             try:
                 app_proc.wait(timeout=3)
+            except E2EInterrupted:
+                raise
             except Exception:
                 pass
         else:
             runner.pass_("UI driver finished within timeout")
         try:
             app_proc.wait(timeout=10)
+        except E2EInterrupted:
+            raise
         except Exception:
             pass
         exit_status = app_proc.returncode if app_proc is not None else None
@@ -405,6 +441,8 @@ def run(ctx: RunContext) -> None:
 def _gui_session_available() -> bool:
     try:
         manager = subprocess.run(["/bin/launchctl", "managername"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except E2EInterrupted:
+        raise
     except Exception:
         return False
     return manager == "Aqua"
@@ -459,6 +497,8 @@ def _create_fixture_app(fixture_app: Path, marker: Path, bundle_id: str) -> None
 def _collect_engine_children(root_pid: int, output: set[int]) -> None:
     try:
         text = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=5).stdout
+    except E2EInterrupted:
+        raise
     except Exception:
         return
     children: dict[int, list[tuple[int, str]]] = {}
@@ -490,6 +530,8 @@ def _pid_alive(pid: int) -> bool:
         return False
     try:
         result = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "pid="], capture_output=True, text=True, timeout=5)
+    except E2EInterrupted:
+        raise
     except Exception:
         return False
     return result.returncode == 0 and bool(result.stdout.strip())
@@ -498,6 +540,8 @@ def _pid_alive(pid: int) -> bool:
 def _any_process_matching(needle: str) -> bool:
     try:
         text = subprocess.run(["/bin/ps", "-axo", "command="], capture_output=True, text=True, timeout=5).stdout
+    except E2EInterrupted:
+        raise
     except Exception:
         return False
     return any(needle in line for line in text.splitlines())
@@ -515,6 +559,8 @@ def _create_clipboard_helper(directory: Path) -> Optional[Path]:
             text=True,
             timeout=60,
         )
+    except E2EInterrupted:
+        raise
     except Exception:
         return None
     if result.returncode != 0 or not binary.is_file():
@@ -529,6 +575,8 @@ def _clipboard_snapshot(helper: Path) -> Optional[dict]:
         if result.returncode != 0:
             return None
         parsed = json.loads(result.stdout)
+    except E2EInterrupted:
+        raise
     except Exception:
         return None
     if not isinstance(parsed, dict) or not isinstance(parsed.get("changeCount"), int) or not isinstance(parsed.get("items"), list):
@@ -536,28 +584,30 @@ def _clipboard_snapshot(helper: Path) -> Optional[dict]:
     return parsed
 
 
-def _clipboard_change_count(helper: Path) -> Optional[int]:
-    try:
-        result = subprocess.run([str(helper), "changecount"], capture_output=True, text=True, timeout=5)
-        if result.returncode != 0:
-            return None
-        return int(result.stdout.strip())
-    except Exception:
-        return None
-
-
-def _clipboard_restore(helper: Path, snapshot: dict) -> bool:
+def _clipboard_restore(helper: Path, snapshot: dict, expected_change_count: int) -> str:
     try:
         result = subprocess.run(
-            [str(helper), "restore"],
+            [str(helper), "restore", str(expected_change_count)],
             input=json.dumps(snapshot),
             capture_output=True,
             text=True,
             timeout=5,
         )
+    except E2EInterrupted:
+        raise
     except Exception:
-        return False
-    return result.returncode == 0
+        return "failed"
+    if result.returncode == 0:
+        return "restored"
+    if result.returncode == 6:
+        return "skipped"
+    return "failed"
+
+
+def _write_json_atomic(path: Path, payload: dict) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def _defaults_export(domain: str) -> tuple[int, str]:
@@ -573,6 +623,8 @@ def _defaults_domain_absent(domain: str) -> bool:
 def _launchservices_status(bundle_id: str, path: str) -> tuple[Optional[bool], str]:
     try:
         result = subprocess.run([LSREGISTER, "-dump"], capture_output=True, text=True, timeout=25)
+    except E2EInterrupted:
+        raise
     except Exception as exc:
         return None, f"lsregister -dump failed: {exc}"
     if result.returncode != 0:

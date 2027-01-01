@@ -46,6 +46,11 @@ final class UIE2EDriver {
         case failed
     }
 
+    private struct ClipboardBackup {
+        let changeCount: Int
+        let nonce: String
+    }
+
     init(panel: PanelController, engineClient: EngineClient, scenario: String, defaults: UserDefaults, outDir: URL) {
         self.panel = panel
         self.engineClient = engineClient
@@ -179,33 +184,41 @@ final class UIE2EDriver {
         )
         if calcReady {
             await captureScreenshot(named: "02-calculator-result")
-            let pasteboard = NSPasteboard.general
-            let snapshot = currentPasteboardSnapshot()
-            let beforeCount = pasteboard.changeCount
-            panel.e2eActivateSelected()
-            // Capture ownership from the synchronous test write before waiting/recording.
-            let ownedChangeCount = pasteboard.changeCount
-            let wroteClipboard = ownedChangeCount != beforeCount
-            if wroteClipboard {
-                writeClipboardArm(changeCount: ownedChangeCount)
-            }
-            let copied = wroteClipboard && pasteboard.string(forType: .string) == "4"
-            let visibleAfterCopy = panel.e2eIsPanelVisible()
-            await record(
-                "calculator Enter copies canonical 4 and keeps panel visible",
-                passed: copied && visibleAfterCopy,
-                detail: "copied=\(copied) visible=\(visibleAfterCopy)"
-            )
-            if wroteClipboard {
-                let outcome = restorePasteboardIfOwned(snapshot, expectedChangeCount: ownedChangeCount)
-                clearClipboardArm()
-                await record(
-                    "clipboard restored to pre-run value",
-                    passed: outcome != .failed,
-                    detail: "restored=\(outcome == .restored) newerCopyPreserved=\(outcome == .skippedNewerCopy)"
-                )
+            if let backup = await prepareClipboardBackup() {
+                let pasteboard = NSPasteboard.general
+                let snapshot = currentPasteboardSnapshot()
+                let beforeCount = pasteboard.changeCount
+                if beforeCount != backup.changeCount {
+                    await record("calculator Enter copies canonical 4 and keeps panel visible", passed: false, detail: "clipboard changed before test write; activation skipped")
+                } else {
+                    panel.e2eActivateSelected()
+                    // Capture ownership from the synchronous test write before waiting/recording.
+                    let ownedChangeCount = pasteboard.changeCount
+                    let wroteClipboard = ownedChangeCount != beforeCount
+                    if wroteClipboard {
+                        writeClipboardArm(changeCount: ownedChangeCount, backupChangeCount: backup.changeCount)
+                    }
+                    let copied = wroteClipboard && pasteboard.string(forType: .string) == "4"
+                    let visibleAfterCopy = panel.e2eIsPanelVisible()
+                    await record(
+                        "calculator Enter copies canonical 4 and keeps panel visible",
+                        passed: copied && visibleAfterCopy,
+                        detail: "copied=\(copied) visible=\(visibleAfterCopy)"
+                    )
+                    if wroteClipboard {
+                        let outcome = restorePasteboardIfOwned(snapshot, expectedChangeCount: ownedChangeCount)
+                        clearClipboardArm()
+                        await record(
+                            "clipboard restored to pre-run value",
+                            passed: outcome != .failed,
+                            detail: "restored=\(outcome == .restored) newerCopyPreserved=\(outcome == .skippedNewerCopy)"
+                        )
+                    } else {
+                        await record("clipboard restored to pre-run value", passed: true, detail: "unchanged=true")
+                    }
+                }
             } else {
-                await record("clipboard restored to pre-run value", passed: true, detail: "unchanged=true")
+                await record("calculator Enter copies canonical 4 and keeps panel visible", passed: false, detail: "clipboard backup handshake failed; activation skipped")
             }
         } else {
             await record("calculator Enter copies canonical 4 and keeps panel visible", passed: false, detail: "calculator result not ready")
@@ -387,9 +400,44 @@ final class UIE2EDriver {
         return true
     }
 
-    private func writeClipboardArm(changeCount: Int) {
+    private func prepareClipboardBackup() async -> ClipboardBackup? {
+        let readyURL = outDir.appendingPathComponent("clipboard-ready.json")
+        let ackURL = outDir.appendingPathComponent("clipboard-ack.json")
+        for _ in 0..<8 {
+            let preWriteCount = NSPasteboard.general.changeCount
+            let nonce = UUID().uuidString
+            let readyPayload: [String: Any] = ["nonce": nonce, "preWriteChangeCount": preWriteCount]
+            guard let readyData = try? JSONSerialization.data(withJSONObject: readyPayload, options: [.sortedKeys]) else {
+                return nil
+            }
+            do {
+                try readyData.write(to: readyURL, options: .atomic)
+            } catch {
+                return nil
+            }
+            var ackedCount: Int?
+            let gotAck = await waitUntil(timeout: 1.0, interval: 0.03) {
+                guard let data = try? Data(contentsOf: ackURL),
+                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let ackNonce = object["nonce"] as? String,
+                      ackNonce == nonce,
+                      let count = object["changeCount"] as? Int else {
+                    return false
+                }
+                ackedCount = count
+                return true
+            }
+            if gotAck, let ack = ackedCount, ack == preWriteCount, ack == NSPasteboard.general.changeCount {
+                return ClipboardBackup(changeCount: ack, nonce: nonce)
+            }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        return nil
+    }
+
+    private func writeClipboardArm(changeCount: Int, backupChangeCount: Int) {
         let url = outDir.appendingPathComponent("clipboard-arm.json")
-        let payload: [String: Any] = ["changeCount": changeCount]
+        let payload: [String: Any] = ["changeCount": changeCount, "backupChangeCount": backupChangeCount]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) {
             try? data.write(to: url, options: .atomic)
         }
