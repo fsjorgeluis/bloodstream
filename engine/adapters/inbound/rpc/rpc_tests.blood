@@ -1,0 +1,259 @@
+namespace bloodstream_engine.adapters.inbound.rpc
+
+priv fn entry(title: str, subtitle: str, path: str) -> bloodstream_engine.core.domain.AppEntry {
+    bloodstream_engine.core.domain.AppEntry {
+        id: "app:$path".clone(),
+        kind: "app",
+        title: title.clone(),
+        subtitle: subtitle.clone(),
+        path: path.clone(),
+        actions: ["open"],
+        default_action: "open",
+        aliases: [],
+    }
+}
+
+priv fn fixture_entries() -> Vec<bloodstream_engine.core.domain.AppEntry> {
+    [
+        entry("Terminal", "Utilities", "/System/Applications/Utilities/Terminal.app"),
+        entry("Calculator", "Applications", "/System/Applications/Calculator.app"),
+        entry("Calendar", "Applications", "/System/Applications/Calendar.app"),
+    ]
+}
+
+layer TestCatalog(
+    entries: Vec<bloodstream_engine.core.domain.AppEntry>,
+    available: bool,
+): bloodstream_engine.core.ports.AppCatalog {
+    fn entries() -> Vec<bloodstream_engine.core.domain.AppEntry> {
+        let out: Vec<bloodstream_engine.core.domain.AppEntry> = []
+        for item in entries { out.push(item.clone()) }
+        out
+    }
+
+    fn lookup(id: str) -> Option<bloodstream_engine.core.domain.AppEntry> {
+        for item in entries {
+            if item.id == id { return .Some(item.clone()) }
+        }
+        .None
+    }
+
+    fn path_exists(_path: str) -> bool { available }
+}
+
+layer TestRanker: bloodstream_engine.core.ports.Ranker {
+    fn score(query: str, entries: Vec<bloodstream_engine.core.domain.AppEntry>) -> Vec<bloodstream_engine.core.domain.ScoredApp> {
+        let needle = std.text.lower(query)
+        let out: Vec<bloodstream_engine.core.domain.ScoredApp> = []
+        for item in entries {
+            if std.text.lower(item.title).contains(needle) {
+                out.push(bloodstream_engine.core.domain.ScoredApp { entry: item.clone(), score: 42 })
+            }
+        }
+        out
+    }
+}
+
+layer SlowRanker(delay_ms: i64): bloodstream_engine.core.ports.Ranker needs { std.sys.Clock } {
+    fn score(query: str, entries: Vec<bloodstream_engine.core.domain.AppEntry>) -> Vec<bloodstream_engine.core.domain.ScoredApp> {
+        std.sys.Clock.sleep(std.time.millis(delay_ms))
+        let needle = std.text.lower(query)
+        let out: Vec<bloodstream_engine.core.domain.ScoredApp> = []
+        for item in entries {
+            if std.text.lower(item.title).contains(needle) {
+                out.push(bloodstream_engine.core.domain.ScoredApp { entry: item.clone(), score: 42 })
+            }
+        }
+        out
+    }
+}
+
+layer TestUsageStore: bloodstream_engine.core.ports.UsageStore {
+    fn record(_item_id: str) fails { bloodstream_engine.core.domain.StoreError } { () }
+}
+
+layer FailingUsageStore: bloodstream_engine.core.ports.UsageStore {
+    fn record(_item_id: str) fails { bloodstream_engine.core.domain.StoreError } {
+        fail bloodstream_engine.core.domain.StoreError {}
+    }
+}
+
+priv fn call(line: str) -> str
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+        bloodstream_engine.core.ports.UsageStore,
+    } {
+    handle_line(line) ?? ""
+}
+
+test "golden handshake ping query and action responses" {
+    provide { TestCatalog(fixture_entries(), true), TestRanker, TestUsageStore } {
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.ping\"}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"2026.1231.0-beta.0\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.26\"}}"
+
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"query\",\"params\":{\"text\":\"term\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"items\":[{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"kind\":\"app\",\"title\":\"Terminal\",\"subtitle\":\"Utilities\",\"path\":\"/System/Applications/Utilities/Terminal.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"}]}}"
+
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"query\",\"params\":{\"text\":\"   \"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"items\":[]}}"
+
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"effect\":{\"kind\":\"open\",\"value\":\"/System/Applications/Utilities/Terminal.app\"}}}"
+    }
+}
+
+test "golden error responses and standard codes" {
+    provide { TestCatalog(fixture_entries(), true), TestRanker, TestUsageStore } {
+        assert call("not json") == "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"
+        assert call("[]") == "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"nope\"}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"extension.run\",\"params\":{}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ai.ask\",\"params\":{}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"query\",\"params\":{}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"reveal\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"action.run\",\"params\":{\"id\":\"app:/Applications/Missing.app\",\"action\":\"open\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32001,\"message\":\"App not found\"}}"
+        assert handle_line("   ") is .None
+    }
+    provide { TestCatalog(fixture_entries(), false), TestRanker, TestUsageStore } {
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32001,\"message\":\"App not found\"}}"
+    }
+    provide { TestCatalog(fixture_entries(), true), TestRanker, FailingUsageStore } {
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}"
+    }
+}
+
+test "hello and ping validate params" {
+    provide { TestCatalog(fixture_entries(), true), TestRanker, TestUsageStore } {
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"system.hello\"}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":12,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"system.hello\",\"params\":{\"protocol\":\"1\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":13,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"system.ping\",\"params\":[]}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":14,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"system.ping\",\"params\":{}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":15,\"result\":{}}"
+    }
+}
+
+test "query limit is clamped by the handler" {
+    provide { TestCatalog(fixture_entries(), true), TestRanker, TestUsageStore } {
+        let response = call("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"query\",\"params\":{\"text\":\"cal\",\"limit\":1}}")
+        let doc = std.json.Doc.parse(response)?
+        let root = doc.root()
+        if root.get("result") is .Some(result) {
+            if result.get("items") is .Some(items) {
+                assert items.len() == 1
+            } else { assert false }
+        } else { assert false }
+        let many = call("{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"query\",\"params\":{\"text\":\"cal\",\"limit\":999}}")
+        let doc_many = std.json.Doc.parse(many)?
+        if doc_many.root().get("result") is .Some(result) {
+            if result.get("items") is .Some(items) {
+                assert items.len() == 2
+            } else { assert false }
+        } else { assert false }
+    }
+}
+
+priv fn stdout_lines(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in std.text.lines(text) {
+        if !line.is_empty() { out.push(line.clone()) }
+    }
+    out
+}
+
+test "serve writes only valid JSON-RPC lines while logs go to stderr" {
+    provide {
+        std.sys.Stdio.Capture,
+        std.tasks.PoolTasks,
+        TestCatalog(fixture_entries(), true),
+        TestRanker,
+        TestUsageStore,
+    } {
+        std.sys.Stdio.Capture.feed_text("not json\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.ping\"}\n")
+        serve()
+        let stdout_text = std.sys.Stdio.Capture.stdout_text()?
+        let stderr_text = std.sys.Stdio.Capture.stderr_text()?
+        assert !stderr_text.is_empty()
+        assert stderr_text.contains("engine:")
+        let lines = stdout_lines(stdout_text)
+        assert lines.len() == 2
+        for line in lines {
+            let doc = std.json.Doc.parse(line)?
+            let root = doc.root()
+            assert root.is_object()
+            if root.get("jsonrpc") is .Some(node) {
+                assert (node.as_str() ?? "") == "2.0"
+            } else { assert false }
+            assert !line.contains("engine:")
+        }
+    }
+}
+
+test "serve resolves out-of-order responses with a slow ranker" {
+    provide {
+        std.sys.Stdio.Capture,
+        std.sys.Clock.Live,
+        std.tasks.PoolTasks,
+        TestCatalog(fixture_entries(), true),
+        SlowRanker(300),
+        TestUsageStore,
+    } {
+        std.sys.Stdio.Capture.feed_text("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"query\",\"params\":{\"text\":\"cal\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"system.ping\"}\n")
+        serve()
+        let lines = stdout_lines(std.sys.Stdio.Capture.stdout_text()?)
+        assert lines.len() == 2
+        assert lines[0].contains("\"id\":2")
+        assert lines[1].contains("\"id\":1")
+    }
+}
+
+test "serve handles a concurrent burst with matching unique ids and no interleaving" {
+    provide {
+        std.sys.Stdio.Capture,
+        std.tasks.PoolTasks,
+        TestCatalog(fixture_entries(), true),
+        TestRanker,
+        TestUsageStore,
+    } {
+        let input = std.bytes.Bytes.new()
+        for i in 1..=20u64 {
+            if i % 2 == 0u64 {
+                input.push_str("{\"jsonrpc\":\"2.0\",\"id\":$i,\"method\":\"system.ping\"}\n")
+            } else {
+                input.push_str("{\"jsonrpc\":\"2.0\",\"id\":$i,\"method\":\"query\",\"params\":{\"text\":\"cal\"}}\n")
+            }
+        }
+        std.sys.Stdio.Capture.feed_text(input.to_str()?)
+        serve()
+        let lines = stdout_lines(std.sys.Stdio.Capture.stdout_text()?)
+        assert lines.len() == 20
+        let seen: Set<u64> = Set.new()
+        for line in lines {
+            let doc = std.json.Doc.parse(line)?
+            let root = doc.root()
+            if root.get("jsonrpc") is .Some(node) {
+                assert (node.as_str() ?? "") == "2.0"
+            } else { assert false }
+            let id = if root.get("id") is .Some(node) { node.as_u64() ?? 0u64 } else { 0u64 }
+            assert id >= 1u64 && id <= 20u64
+            assert !seen.contains(id)
+            seen.insert(id)
+            assert root.get("result") is .Some
+        }
+        assert seen.len() == 20
+    }
+}

@@ -1,0 +1,18 @@
+namespace bloodstream_engine.core.ports
+
+
+/// Capability contracts owned by the core. Adapters implement these with `provide` in the
+/// composition root or tests.
+pub shareable service AppCatalog {
+    fn entries() -> Vec<bloodstream_engine.core.domain.AppEntry>;
+    fn lookup(id: str) -> Option<bloodstream_engine.core.domain.AppEntry>;
+    fn path_exists(path: str) -> bool;
+}
+
+pub shareable service Ranker {
+    fn score(query: str, entries: Vec<bloodstream_engine.core.domain.AppEntry>) -> Vec<bloodstream_engine.core.domain.ScoredApp>;
+}
+
+pub shareable service UsageStore {
+    fn record(item_id: str) fails { bloodstream_engine.core.domain.StoreError };
+}

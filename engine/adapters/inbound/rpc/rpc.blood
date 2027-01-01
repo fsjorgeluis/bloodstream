@@ -1,0 +1,366 @@
+namespace bloodstream_engine.adapters.inbound.rpc
+
+pub const PROTOCOL_VERSION: u64 = 1u64
+pub const ENGINE_VERSION: str = "2026.1231.0-beta.0"
+pub const BLOOD_VERSION: str = "0.0.26"
+
+pub fn handle_line(line: str) -> Option<str>
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+        bloodstream_engine.core.ports.UsageStore,
+    } {
+    let trimmed = std.text.trim(line)
+    if trimmed.is_empty() {
+        return .None
+    }
+    let doc = try { std.json.Doc.parse(trimmed)? } catch {
+        _ => return .Some(error_json("null", -32700, "Parse error"))
+    }
+    let root = doc.root()
+    if !root.is_object() {
+        return .Some(error_json("null", -32600, "Invalid request"))
+    }
+    let id_valid = match root.get("id") {
+        .Some(node) => node.is_number() || node.is_str(),
+        .None => false,
+    }
+    let id_json = if id_valid {
+        match root.get("id") {
+            .Some(node) => std.bytes.to_str(node.raw_bytes()) ?? "null",
+            .None => "null",
+        }
+    } else {
+        "null"
+    }
+    let jsonrpc_ok = match root.get("jsonrpc") {
+        .Some(node) => (node.as_str() ?? "") == "2.0",
+        .None => false,
+    }
+    if !jsonrpc_ok || !id_valid {
+        return .Some(error_json(id_json, -32600, "Invalid request"))
+    }
+    let method = match root.get("method") {
+        .Some(node) => match node.as_str() {
+            .Some(value) => value,
+            .None => return .Some(error_json(id_json, -32600, "Invalid request")),
+        },
+        .None => return .Some(error_json(id_json, -32600, "Invalid request")),
+    }
+    let params = root.get("params")
+    if method == "system.hello" {
+        return .Some(handle_hello(id_json, params))
+    }
+    if method == "system.ping" {
+        if params is .Some(node) && !node.is_object() {
+            return .Some(error_json(id_json, -32602, "Invalid params"))
+        }
+        return .Some(success_json(id_json, "{}"))
+    }
+    if method == "query" {
+        return .Some(handle_query(id_json, params))
+    }
+    if method == "action.run" {
+        return .Some(handle_action(id_json, params))
+    }
+    .Some(error_json(id_json, -32601, "Method not found"))
+}
+
+priv fn handle_hello(id_json: str, params: Option<std.json.DocNode>) -> str {
+    let object = match params {
+        .Some(node) if node.is_object() => node,
+        _ => return error_json(id_json, -32602, "Invalid params"),
+    }
+    let protocol = match object.get("protocol") {
+        .Some(node) => match node.as_u64() {
+            .Some(value) => value,
+            .None => return error_json(id_json, -32602, "Invalid params"),
+        },
+        .None => return error_json(id_json, -32602, "Invalid params"),
+    }
+    let _ = protocol
+    success_json(id_json, "{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.26\"}")
+}
+
+priv fn handle_query(id_json: str, params: Option<std.json.DocNode>) -> str
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+    } {
+    let object = match params {
+        .Some(node) if node.is_object() => node,
+        _ => return error_json(id_json, -32602, "Invalid params"),
+    }
+    let text = match object.get("text") {
+        .Some(node) => match node.as_str() {
+            .Some(value) => value,
+            .None => return error_json(id_json, -32602, "Invalid params"),
+        },
+        .None => return error_json(id_json, -32602, "Invalid params"),
+    }
+    let limit: Option<u64> = match object.get("limit") {
+        .None => .None,
+        .Some(node) => match node.as_i64() {
+            .Some(value) => .Some(std.num.clamp(value, 1i64, 20i64).to_u64()),
+            .None => return error_json(id_json, -32602, "Invalid params"),
+        },
+    }
+    let items = bloodstream_engine.core.usecases.query_apps(text, limit)
+    let result = items_json(items)
+    success_json(id_json, result)
+}
+
+priv fn handle_action(id_json: str, params: Option<std.json.DocNode>) -> str
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.UsageStore,
+    } {
+    let object = match params {
+        .Some(node) if node.is_object() => node,
+        _ => return error_json(id_json, -32602, "Invalid params"),
+    }
+    let item_id = match object.get("id") {
+        .Some(node) => match node.as_str() {
+            .Some(value) => value,
+            .None => return error_json(id_json, -32602, "Invalid params"),
+        },
+        .None => return error_json(id_json, -32602, "Invalid params"),
+    }
+    let action = match object.get("action") {
+        .Some(node) => match node.as_str() {
+            .Some(value) => value,
+            .None => return error_json(id_json, -32602, "Invalid params"),
+        },
+        .None => return error_json(id_json, -32602, "Invalid params"),
+    }
+    match try bloodstream_engine.core.usecases.run_action(item_id, action) {
+        .Ok(outcome) => {
+            let result = action_result_json(outcome)
+            success_json(id_json, result)
+        }
+        .Err(.UnknownAction) => error_json(id_json, -32602, "Invalid params"),
+        .Err(.AppNotFound) => error_json(id_json, -32001, "App not found"),
+        .Err(.StorageFailure) => error_json(id_json, -32603, "Internal error"),
+    }
+}
+
+priv fn items_json(items: Vec<bloodstream_engine.core.domain.QueryResult>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"items\":[")
+    for i in 0..items.len() {
+        if i > 0 {
+            out.push_byte(44u8)
+        }
+        let item = items[i]
+        out.push_str("{\"id\":")
+        std.json.push_str(mut out, item.id)
+        out.push_str(",\"kind\":")
+        std.json.push_str(mut out, item.kind)
+        out.push_str(",\"title\":")
+        std.json.push_str(mut out, item.title)
+        out.push_str(",\"subtitle\":")
+        std.json.push_str(mut out, item.subtitle)
+        out.push_str(",\"path\":")
+        std.json.push_str(mut out, item.path)
+        out.push_str(",\"score\":")
+        out.push_i64(item.score)
+        out.push_str(",\"actions\":[")
+        for j in 0..item.actions.len() {
+            if j > 0 {
+                out.push_byte(44u8)
+            }
+            std.json.push_str(mut out, item.actions[j])
+        }
+        out.push_str("],\"defaultAction\":")
+        std.json.push_str(mut out, item.default_action)
+        out.push_byte(125u8)
+    }
+    out.push_str("]}")
+    out.into_str() ?? ""
+}
+
+priv fn action_result_json(outcome: bloodstream_engine.core.domain.ActionOutcome) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"effect\":{\"kind\":")
+    std.json.push_str(mut out, outcome.kind)
+    out.push_str(",\"value\":")
+    std.json.push_str(mut out, outcome.value)
+    out.push_str("}}")
+    out.into_str() ?? ""
+}
+
+priv fn success_json(id_json: str, result_json: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+    out.push_str(id_json)
+    out.push_str(",\"result\":")
+    out.push_str(result_json)
+    out.push_byte(125u8)
+    out.into_str() ?? ""
+}
+
+priv fn error_json(id_json: str, code: i64, message: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+    out.push_str(id_json)
+    out.push_str(",\"error\":{\"code\":")
+    out.push_i64(code)
+    out.push_str(",\"message\":")
+    std.json.push_str(mut out, message)
+    out.push_str("}}")
+    out.into_str() ?? ""
+}
+
+struct TaskBag {
+    tasks: Vec<std.tasks.Task<(), std.tasks.NoError>>,
+}
+
+fn TaskBag.new() -> TaskBag {
+    TaskBag { tasks: Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>() }
+}
+
+fn TaskBag.push(mut bag: TaskBag, move task: std.tasks.Task<(), std.tasks.NoError>) {
+    bag.tasks.push_linear(move task)
+}
+
+fn TaskBag.reap(mut bag: TaskBag) needs { std.tasks.Tasks } {
+    let pending: Vec<std.tasks.Task<(), std.tasks.NoError>> =
+        Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+    let total = bag.tasks.len_linear()
+    let i = 0u64
+    while i < total {
+        let popped = try bag.tasks.pop_linear()
+        let task = match move popped {
+            .Ok(task) => task,
+            .Err(_) => break,
+        }
+        if std.tasks.Task.is_finished(task) {
+            std.tasks.Task.join_ok(move task)
+        } else {
+            pending.push_linear(move task)
+        }
+        i += 1u64
+    }
+    let remaining = pending.len_linear()
+    let j = 0u64
+    while j < remaining {
+        let popped = try pending.pop_linear()
+        let task = match move popped {
+            .Ok(task) => task,
+            .Err(_) => break,
+        }
+        bag.tasks.push_linear(move task)
+        j += 1u64
+    }
+    std.Vec.drain_with(move pending) { move task => { std.tasks.Task.join_ok(move task) } }
+}
+
+fn TaskBag.close(move bag: TaskBag) needs { std.tasks.Tasks } {
+    let TaskBag { tasks } = move bag
+    std.Vec.drain_with(move tasks) { move task => { std.tasks.Task.join_ok(move task) } }
+}
+
+/// Serves NDJSON JSON-RPC requests from stdin to stdout until EOF. Each request line is
+/// dispatched to a task; responses are serialized through one writer lock and may complete
+/// out of order.
+pub fn serve()
+    needs {
+        std.sys.Stdio,
+        std.tasks.Tasks,
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+        bloodstream_engine.core.ports.UsageStore,
+    } {
+    std.sys.Stdio.eprintln("engine: bloodstream-engine ${ENGINE_VERSION} ready")
+    let writer: std.sync.Shared<std.sync.Mutex<u8>> = std.sync.Shared.new_mutex(0u8)
+    let pending: std.sync.Shared<std.sync.Mutex<Map<u64, str>>> =
+        std.sync.Shared.new_mutex(Map.new<u64, str>())
+    let input = std.bytes.Bytes.new()
+    let next_ticket = 0u64
+    let eof = false
+    scope {
+        let bag = TaskBag.new()
+        while true {
+            let data = input.view_of()
+            let nl = std.bytes.find_byte(data, 0, data.len(), 10u8)
+            if nl < data.len() {
+                let line_end = if nl > 0 && data[nl - 1] == 13u8 { nl - 1 } else { nl }
+                let line_bytes = input.view_range(0, line_end)
+                let decoded = try { std.bytes.to_str(line_bytes)? } catch {
+                    _ => {
+                        std.sys.Stdio.eprintln("engine: invalid UTF-8 request line")
+                        write_line(writer, error_json("null", -32700, "Parse error"))
+                        input.consume(nl + 1)
+                        continue
+                    }
+                }
+                input.consume(nl + 1)
+                if std.text.trim(decoded).is_empty() {
+                    continue
+                }
+                let ticket = next_ticket
+                next_ticket += 1u64
+                let stored = decoded
+                std.sync.Shared.with_mutex<Map<u64, str>, ()>(pending, |mut map: Map<u64, str>| {
+                    map.insert(ticket, move stored)
+                })
+                let task = fork {
+                    complete_task(writer.share(), pending.share(), ticket)
+                }
+                bag.push(move task)
+                bag.reap()
+                continue
+            }
+            if eof {
+                break
+            }
+            let n = try { std.sys.Stdio.read_in(mut input)? } catch {
+                _ => 0u64
+            }
+            if n == 0 {
+                eof = true
+                if input.len() > 0 {
+                    input.push_byte(10u8)
+                }
+            }
+        }
+        bag.close()
+    }
+    std.sync.Shared.release_mutex(move pending)
+    std.sync.Shared.release_mutex(move writer)
+}
+
+priv fn complete_task(
+    move writer: std.sync.Shared<std.sync.Mutex<u8>>,
+    move pending: std.sync.Shared<std.sync.Mutex<Map<u64, str>>>,
+    ticket: u64,
+) needs {
+    std.sys.Stdio,
+    bloodstream_engine.core.ports.AppCatalog,
+    bloodstream_engine.core.ports.Ranker,
+    bloodstream_engine.core.ports.UsageStore,
+} {
+    let line: Option<str> = std.sync.Shared.with_mutex<Map<u64, str>, Option<str>>(pending, |mut map: Map<u64, str>| -> Option<str> {
+        map.remove(ticket)
+    })
+    std.sync.Shared.release_mutex(move pending)
+    if line is .Some(text) {
+        if handle_line(text) is .Some(body) {
+            write_line(writer, body)
+        }
+    }
+    std.sync.Shared.release_mutex(move writer)
+}
+
+priv fn write_line(writer: std.sync.Shared<std.sync.Mutex<u8>>, body: str) needs { std.sys.Stdio } {
+    std.sync.Shared.with_mutex<u8, ()>(writer, |mut _state: u8| {
+        let out = std.bytes.Bytes.new()
+        out.push_str(body)
+        out.push_byte(10u8)
+        try {
+            std.sys.Stdio.write_out(out.view_of())?
+        } catch {
+            _ => ()
+        }
+    })
+}

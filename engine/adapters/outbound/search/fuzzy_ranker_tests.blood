@@ -1,0 +1,127 @@
+namespace bloodstream_engine.adapters.outbound.search
+
+priv fn entry(title: str, path: str) -> bloodstream_engine.core.domain.AppEntry {
+    bloodstream_engine.core.domain.AppEntry {
+        id: "app:$path".clone(),
+        kind: "app",
+        title: title.clone(),
+        subtitle: "Applications",
+        path: path.clone(),
+        actions: ["open"],
+        default_action: "open",
+        aliases: [],
+    }
+}
+
+priv fn fixtures() -> Vec<bloodstream_engine.core.domain.AppEntry> {
+    [
+        entry("Terminal", "/System/Applications/Utilities/Terminal.app"),
+        entry("Calculator", "/System/Applications/Calculator.app"),
+        entry("Calendar", "/System/Applications/Calendar.app"),
+        entry("TextEdit", "/System/Applications/TextEdit.app"),
+        entry("Café", "/Applications/Café.app"),
+    ]
+}
+
+test "fuzzy ranker matches partial titles and rejects non-matches" {
+    let scored = score_entries("term", fixtures())
+    assert scored.len() == 1
+    assert scored[0].entry.title == "Terminal"
+    assert scored[0].score > 0
+    assert score_entries("zzzz-no-such-app", fixtures()).is_empty()
+    assert score_entries("   ", fixtures()).is_empty()
+}
+
+test "fuzzy ranker is case-insensitive" {
+    let lower = score_entries("term", fixtures())
+    let upper = score_entries("TERM", fixtures())
+    assert lower.len() == upper.len()
+    for i in 0..lower.len() {
+        assert lower[i].entry.title == upper[i].entry.title
+    }
+}
+
+test "fuzzy ranker is deterministic and respects limits through the query policy" {
+    let a = score_entries("cal", fixtures())
+    let b = score_entries("cal", fixtures())
+    assert a.len() == b.len()
+    for i in 0..a.len() {
+        assert a[i].entry.path == b[i].entry.path
+        assert a[i].score == b[i].score
+    }
+    let limited = bloodstream_engine.core.domain.finalize_query("cal", mut score_entries("cal", fixtures()), .Some(1))
+    assert limited.len() == 1
+    let bounded = bloodstream_engine.core.domain.finalize_query("cal", mut score_entries("cal", fixtures()), .None)
+    assert bounded.len() <= 20
+}
+
+test "fuzzy ranker suppresses weak subsequence noise" {
+    let noise: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        entry("Terminal", "/System/Applications/Utilities/Terminal.app"),
+        entry("System Information", "/System/Applications/Utilities/System Information.app"),
+        entry("IntegrationDemo", "/Applications/IntegrationDemo.app"),
+        entry("Tailscale", "/Applications/Tailscale.app"),
+    ]
+    let scored = score_entries("term", noise)
+    assert scored.len() == 1
+    assert scored[0].entry.title == "Terminal"
+    let cal = score_entries("cal", [
+        entry("Calculator", "/System/Applications/Calculator.app"),
+        entry("Calendar", "/System/Applications/Calendar.app"),
+        entry("Tailscale", "/Applications/Tailscale.app"),
+    ])
+    assert cal.len() == 2
+    assert cal[0].entry.title != "Tailscale" && cal[1].entry.title != "Tailscale"
+    let cam = score_entries("cam", [
+        entry("Navicat Premium Lite", "/Applications/Navicat Premium Lite.app"),
+    ])
+    assert cam.is_empty()
+}
+
+test "fuzzy ranker matches localized aliases" {
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calculator.app",
+            kind: "app",
+            title: "Calculator",
+            subtitle: "Applications",
+            path: "/System/Applications/Calculator.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calculadora"],
+        },
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calendar.app",
+            kind: "app",
+            title: "Calendar",
+            subtitle: "Applications",
+            path: "/System/Applications/Calendar.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calendario"],
+        },
+    ]
+    let localized = score_entries("calculadora", entries)
+    assert localized.len() == 1
+    assert localized[0].entry.title == "Calculator"
+    let english = score_entries("calendar", entries)
+    assert english.len() == 1
+    assert english[0].entry.title == "Calendar"
+}
+
+test "fuzzy ranker applies the 3-character floor by characters not bytes" {
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        entry("Café Longitude Edition", "/Applications/Cafe Longitude Edition.app"),
+    ]
+    let scored = score_entries("éi", entries)
+    assert scored.len() == 1
+    assert scored[0].score < 60
+}
+
+test "fuzzy ranker handles accents and emoji without failing" {
+    let accented = score_entries("café", fixtures())
+    assert accented.len() == 1
+    assert accented[0].entry.title == "Café"
+    assert score_entries("🙂", fixtures()).is_empty()
+    assert score_entries("cál", fixtures()).is_empty()
+}

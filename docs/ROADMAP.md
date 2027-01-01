@@ -64,7 +64,7 @@ the optional FFI smoke check is not on the critical path.
 | 3 | Lua extensions (slices) | 2–3 weeks | Notes + converter extensions sandboxed and working; SDK documented |
 | 4 | AI with user-provided providers (optional, slices) | 1–2 weeks | Streaming chat and context with the user's own tool; works with no providers |
 | 5 | File search and system (slices) | 2–3 weeks | 1M-name index at target latency |
-| 6 | 1.0 and polish (slices) | 2+ weeks | Signed, notarized, updatable app; onboarding; QA gate |
+| 6 | 1.0 and polish (slices) | 2+ weeks | Packaged, self-updatable app (ad-hoc); onboarding; QA gate |
 
 Estimates are for one developer working part-time and are revised at the end of each phase.
 Phase 0 was reduced from 5–8 days to 3–5 days because validation happens inside the same
@@ -171,18 +171,39 @@ shell into `apps/macos/`.
 
 ---
 
-## Phase 1 — Launcher MVP `[ ]`
+## Phase 1 — Launcher MVP `[~]`
 
 **Objective:** an app launcher you can use every day, built slice by slice. The app is usable for
 launching apps after V1.1 and gains one capability per slice.
 
 | Status | Slice | Outcome / human demo | Features | Evidence / exit criteria |
 |--------|-------|----------------------|----------|--------------------------|
-| `[ ]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
+| `[~]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
 | `[ ]` | **V1.2 Calculator** | Typing an arithmetic expression shows the result in the panel; Enter copies it; invalid input shows a clean error. | L-11 | Own parser in Blood (no `eval`), unit/property tests; demo expressions with parentheses, `%`, functions. |
 | `[ ]` | **V1.3 Settings, hotkey & launch at login** | Minimal settings window; change the global hotkey; toggle launch at login; both persist across restarts. | L-01, S-01, S-02 | Demo hotkey change and login toggle; persistence tests; hotkey reloads without relaunching. |
 | `[ ]` | **V1.4 Built-in commands** | Built-in commands searchable in the panel: open settings, restart engine, reveal selected app in Finder, quit app. | L-05 | Demo each command from the panel; failure paths show an error/toast. |
 | `[ ]` | **V1.5 Usage-aware ranking** | Frequently and recently used apps/commands rise in results; usage survives engine and app restarts. | L-06 | Demo ordering changes after use; `bsqlite` persistence and ranker policy tests. |
+
+**V1.1 progress note (2026-12-31):** Product implementation and automated verification complete; slice remains `[~]` (in progress) until the human demo checklist (task 6.1) and visual/accessibility sign-off (task 6.2) pass.
+`engine/` is the single hexagonal Blood package (`bloodstream_engine`, toolchain `0.0.26`,
+`2026.1231.0-beta.0`) with app-only `system.hello`/`system.ping`/`query`/`action.run`, product
+SQLite schema `1` (`meta` + `usage`, `0700`/`0600`, newer-schema rejection), and RPC contract
+fixtures; `blood check`/`blood test` passed 51/51. `apps/macos/` is the SwiftPM product shell with
+engine supervision/restart, app-only panel, and the `docs/UI_DESIGN.md` "pulse / stream" token
+foundation; `swift build -c release`/`swift test` passed 21/21. `scripts/build_run.sh --no-open`
+produced signed `dist/Bloodstream.app` (6012 KiB ≤ 20 MB with app icon, `codesign --verify --deep --strict`
+valid, `com.bloodstream.app`), `scripts/smoke_rpc.sh`, `scripts/verify_state.sh`, and
+`scripts/engine_contract_test.sh` passed. Release measurements: engine ready `36.75 ms`;
+`system.ping` p95 `0.036 ms` (p50 `0.023`/p99 `0.051`); burst `64/64` correlated; panel show p95
+`7.76 ms`; text→results p95 `13.49 ms`; first frame `131.97 ms`; idle shell+engine
+`63.69 MiB / 0.030% CPU`; 600 s engine RPC soak `0 crashes / 0 protocol errors / 0 stalls`
+(46,472 requests; default 1 h soak configurable, full-hour run not completed this session). Evidence:
+`bench/results/2026-12-31-v1-1-search-launch-apps.md`. Automated-equivalent demo checks
+(build/launch, internal hotkey→panel show path, ranked results, kill/restart persistence, clean
+quit) passed; interactive physical/GUI sign-off (physical `⌥Space`, IME/emoji/`⌘V`, Spaces/
+second monitor/full-screen, VoiceOver, light/dark/Reduce Transparency/Motion visual review) was
+not executable in this non-interactive session and is recorded as not run/blocked in the results
+file for human sign-off.
 
 **Exit criteria:** slices V1.1–V1.5 done; the app replaces the user's launcher for launching apps
 for 1 week without crashes; release-build latency, startup, and memory NFRs met.
@@ -270,12 +291,14 @@ without sustained CPU spikes > 5%; no index data loss across restarts.
 |--------|-------|----------------------|----------|--------------------------|
 | `[ ]` | **V6.1 Onboarding & permission flow** | First-run onboarding and permission flow (Accessibility, Full Disk Access, etc.) with clear explanations and graceful degradation; also covers S-03 items not already added in earlier slices. | S-03 | Fresh-install demo on a clean account; each permission explained and optional. |
 | `[ ]` | **V6.2 Themes & accessibility** | Light/dark/transparency theme; VoiceOver labels; full keyboard navigation; IME/accents QA. | S-06; accessibility | Demo both themes, VoiceOver, and keyboard-only use. |
-| `[ ]` | **V6.3 Packaging, signing, notarization & updater** | Developer ID signed and notarized DMG; opt-in updater (no automatic update checks). | S-04, S-05 | DMG installs on a clean machine; updater runs only on request/explicit opt-in. |
+| `[ ]` | **V6.3 Packaging & updater** | Ad-hoc signed zip plus an in-app updater (own Swift module; no Sparkle, no Developer ID); opt-in update checks. | S-04 | Zip installs on a clean machine (one-time Open Anyway); updater verifies the Ed25519-signed release manifest, installs only on user confirmation, and runs checks only on request or explicit opt-in. |
 | `[ ]` | **V6.4 Data management & shortcuts** | Settings export/import, data backup, history cleanup, "delete all data"; configurable keyboard shortcuts. | S-02; ADR-0007 validation | Demo export/import and delete-all; privacy review: no unexplained traffic, `0700`/`0600` permissions, no sensitive data in logs. |
 | `[ ]` | **V6.5 Emoji picker (optional)** | Emoji picker as a Lua extension/example if time allows. | C-08 | Optional as time allows. |
 | `[ ]` | **V6.6 Release QA & upgrade policy** | Manual QA checklist; 0 open P0/P1 bugs; pinned Blood version and upgrade policy; 1.x roadmap sketched. | all | QA checklist passed; release notes; ADRs updated. |
 
-**Exit criteria:** notarized DMG installable build; manual QA checklist passed; 0 open P0/P1 bugs;
+**Updater decision (ad-hoc, no Apple fee):** the updater lives in `apps/macos/Sources/Updater/` and reads an Ed25519-signed manifest published with each GitHub release (zip SHA-256, version, channel; public key in the app). On request or opt-in it checks, notifies (Update / Later / Skip), downloads the zip, verifies it, atomically replaces the bundle and relaunches. Without Developer ID, the first install requires Privacy & Security → Open Anyway, and ad-hoc updates may re-prompt TCC permissions (revisit S-05 if that becomes a problem). Developer ID signing and notarization (S-05) are deferred.
+
+**Exit criteria:** ad-hoc zip installable build with working opt-in updater; manual QA checklist passed; 0 open P0/P1 bugs;
 ADRs updated and a 1.x roadmap sketched.
 
 ---

@@ -1,0 +1,120 @@
+namespace bloodstream_engine.core.domain
+
+/// Pure domain types and query policy for the Bloodstream engine.
+pub struct AppEntry {
+    pub id: str,
+    pub kind: str,
+    pub title: str,
+    pub subtitle: str,
+    pub path: str,
+    pub actions: Vec<str>,
+    pub default_action: str,
+    pub aliases: Vec<str>,
+}
+
+pub struct ScoredApp {
+    pub entry: AppEntry,
+    pub score: i64,
+}
+
+pub struct QueryResult {
+    pub id: str,
+    pub kind: str,
+    pub title: str,
+    pub subtitle: str,
+    pub path: str,
+    pub score: i64,
+    pub actions: Vec<str>,
+    pub default_action: str,
+}
+
+pub struct UsageRecord {
+    pub item_id: str,
+    pub last_used: i64,
+    pub count: i64,
+}
+
+@derive(Copy, Eq, Show)
+pub struct StoreError {}
+
+@derive(Copy, Eq, Show)
+pub enum ActionError {
+    UnknownAction,
+    AppNotFound,
+    StorageFailure,
+}
+
+pub struct ActionOutcome {
+    pub kind: str,
+    pub value: str,
+}
+
+pub const DEFAULT_LIMIT: u64 = 20
+
+pub fn trim_query(text: str) -> str {
+    std.text.trim(text)
+}
+
+pub fn resolve_limit(limit: Option<u64>) -> u64 {
+    match limit {
+        .None => DEFAULT_LIMIT,
+        .Some(value) => std.num.clamp(value, 1u64, DEFAULT_LIMIT),
+    }
+}
+
+/// Shared deterministic ordering and cap: score desc, title (case-insensitive) asc, id asc.
+pub fn scored_app_items(mut scored: Vec<ScoredApp>) -> Vec<QueryResult> {
+    let items: Vec<QueryResult> = Vec.with_capacity(scored.len())
+    for item in scored {
+        items.push(QueryResult {
+            id: item.entry.id.clone(),
+            kind: item.entry.kind.clone(),
+            title: item.entry.title.clone(),
+            subtitle: item.entry.subtitle.clone(),
+            path: item.entry.path.clone(),
+            score: item.score,
+            actions: item.entry.actions.clone(),
+            default_action: item.entry.default_action.clone(),
+        })
+    }
+    items
+}
+
+pub fn finalize_query_results(text: str, mut items: Vec<QueryResult>, limit: Option<u64>) -> Vec<QueryResult> {
+    if trim_query(text).is_empty() {
+        return []
+    }
+    items.sort_by { (a, b) -> std.Ordering =>
+        if a.score != b.score {
+            if a.score > b.score { .Less } else { .Greater }
+        } else {
+            let at = std.text.lower(a.title)
+            let bt = std.text.lower(b.title)
+            let by_title = std.text.cmp(at, bt)
+            if by_title != .Equal {
+                by_title
+            } else {
+                let by_id = std.text.cmp(a.id, b.id)
+                if by_id != .Equal { by_id } else { std.text.cmp(a.path, b.path) }
+            }
+        }
+    }
+    let max = resolve_limit(limit)
+    let count = std.num.min(max, items.len())
+    let results: Vec<QueryResult> = Vec.with_capacity(count)
+    for i in 0..count {
+        results.push(items[i].clone())
+    }
+    results
+}
+
+/// Applies the product query policy: trim first, an empty query returns no items, sort by
+/// score descending then title (case-insensitive) ascending then id/path ascending, and cap
+/// the result count at the requested limit / default 20.
+pub fn finalize_query(text: str, mut scored: Vec<ScoredApp>, limit: Option<u64>) -> Vec<QueryResult> {
+    if trim_query(text).is_empty() {
+        return []
+    }
+    let items: Vec<QueryResult> = scored_app_items(mut scored)
+    finalize_query_results(text, mut items, limit)
+}

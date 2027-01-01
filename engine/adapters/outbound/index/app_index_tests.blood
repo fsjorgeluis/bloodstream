@@ -1,0 +1,270 @@
+namespace bloodstream_engine.adapters.outbound.index
+
+priv fn utf16le_with_bom(text: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(0xFFu8)
+    out.push_byte(0xFEu8)
+    let raw = std.bytes.of_str(text)
+    let i = 0u64
+    while i < raw.len() {
+        out.push_byte(raw[i])
+        out.push_byte(0u8)
+        i += 1u64
+    }
+    out.into_vec()
+}
+
+
+test "default roots cover Applications System Applications and home Applications" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/Users/example")
+        let roots = default_roots()
+        assert roots.len() == 3
+        assert roots[0] == "/Applications"
+        assert roots[1] == "/System/Applications"
+        assert roots[2] == "/Users/example/Applications"
+    }
+}
+
+test "scan discovers nested apps skips hidden symlinks and ignores missing roots" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-app-index", |root: str| -> bool {
+            let apps = std.path.join(root, "Applications")
+            let missing = std.path.join(root, "Missing")
+            let terminal = std.path.join(apps, "Terminal.app")
+            let utilities = std.path.join(apps, "Utilities")
+            let monitor = std.path.join(utilities, "Activity Monitor.app")
+            let hidden_dir = std.path.join(apps, ".hidden")
+            let hidden_app = std.path.join(hidden_dir, "Hidden.app")
+            let nested_contents = std.path.join(terminal, "Contents")
+            let external = std.path.join(root, "External")
+            let external_app = std.path.join(external, "Safari.app")
+            let link_app = std.path.join(apps, "Linked.app")
+            let broken_link = std.path.join(apps, "Broken.app")
+            std.sys.Fs.make_dir_all(terminal)?
+            std.sys.Fs.make_dir_all(nested_contents)?
+            std.sys.Fs.make_dir_all(monitor)?
+            std.sys.Fs.make_dir_all(hidden_app)?
+            std.sys.Fs.make_dir_all(external_app.clone())?
+            std.sys.Fs.symlink(external_app.clone(), link_app)?
+            std.sys.Fs.symlink("/definitely/missing/Broken.app".clone(), broken_link)?
+
+            let roots: Vec<str> = []
+            roots.push(apps.clone())
+            roots.push(missing)
+            roots.push(apps)
+            let entries = scan(roots)
+
+            let terminal_canonical = std.sys.Fs.resolve(terminal)?
+            let monitor_canonical = std.sys.Fs.resolve(monitor)?
+            let external_canonical = std.sys.Fs.resolve(external_app)?
+            let terminal_count: u64 = 0u64
+            let found_monitor = false
+            let found_hidden = false
+            let found_linked = false
+            let found_broken = false
+            for entry in entries {
+                if entry.path == terminal_canonical {
+                    terminal_count += 1
+                    assert entry.id == "app:${terminal_canonical}"
+                    assert entry.kind == "app"
+                    assert entry.title == "Terminal"
+                    assert entry.subtitle == "Applications"
+                    assert entry.path == terminal_canonical
+                    assert entry.actions.len() == 1 && entry.actions[0] == "open"
+                    assert entry.default_action == "open"
+                }
+                if entry.title == "Contents" || entry.title == "Hidden" {
+                    assert false
+                }
+                if entry.path == monitor_canonical {
+                    found_monitor = true
+                    assert entry.title == "Activity Monitor"
+                    assert entry.subtitle == "Utilities"
+                }
+                if entry.title == "Hidden" { found_hidden = true }
+                if entry.title == "Broken" { found_broken = true }
+                if entry.path == external_canonical {
+                    found_linked = true
+                    assert entry.id == "app:${external_canonical}"
+                    assert entry.title == "Linked"
+                    assert entry.subtitle == "Applications"
+                }
+            }
+            assert terminal_count == 1
+            assert found_monitor
+            assert !found_hidden
+            assert found_linked
+            assert !found_broken
+            true
+        })?;
+        assert done
+    }
+}
+
+test "scan ignores missing roots without failing" {
+    provide { std.sys.Host } {
+        let entries = scan(["/definitely/missing/bloodstream-apps"])
+        assert entries.is_empty()
+    }
+}
+
+test "localized aliases read InfoPlist.strings, Info.plist, and all preferred languages" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-loc-index", |root: str| -> bool {
+            let app1 = std.path.join(root, "Strings.app")
+            let res1 = std.path.join(std.path.join(app1.clone(), "Contents"), "Resources")
+            let en_dir = std.path.join(res1, "en.lproj")
+            std.sys.Fs.make_dir_all(en_dir.clone())?
+            let strings_path = std.path.join(en_dir, "InfoPlist.strings")
+            std.sys.Fs.write(strings_path, std.bytes.of_str("\"CFBundleDisplayName\" = \"Proton VPN\";\n"))?
+            let languages1: Vec<str> = ["fr_FR", "fr", "en_US", "en"]
+            let aliases1 = localized_aliases(app1, "ProtonVPN".clone(), languages1)
+            assert aliases1.contains("Proton VPN")
+
+            let app2 = std.path.join(root, "Info.app")
+            let contents2 = std.path.join(app2.clone(), "Contents")
+            std.sys.Fs.make_dir_all(contents2.clone())?
+            let info_path = std.path.join(contents2, "Info.plist")
+            let xml = "<?xml version=\"1.0\"?><plist><dict><key>CFBundleDisplayName</key><string>Números</string><key>CFBundleName</key><string>Numbers</string></dict></plist>"
+            std.sys.Fs.write(info_path, std.bytes.of_str(xml))?
+            let languages2: Vec<str> = ["es_VE", "es", "en"]
+            let aliases2 = localized_aliases(app2, "Numbers".clone(), languages2)
+            assert aliases2.contains("Números")
+
+            let app3 = std.path.join(root, "Xml.app")
+            let en3 = std.path.join(std.path.join(std.path.join(app3.clone(), "Contents"), "Resources"), "en.lproj")
+            std.sys.Fs.make_dir_all(en3.clone())?
+            let xml_strings = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><plist version=\"1.0\"><dict><key>CFBundleDisplayName</key><string>Proton VPN</string></dict></plist>"
+            std.sys.Fs.write(std.path.join(en3, "InfoPlist.strings"), utf16le_with_bom(xml_strings))?
+            let languages3: Vec<str> = ["en_US", "en"]
+            let aliases3 = localized_aliases(app3, "ProtonVPN".clone(), languages3)
+            assert aliases3.contains("Proton VPN")
+            true
+        })?;
+        assert done
+    }
+}
+
+test "scanned InfoPlist.strings aliases are searchable with a second preferred language" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-loc-scan-query", |root: str| -> bool {
+            let app = std.path.join(root, "ProtonVPN.app")
+            let en_dir = std.path.join(std.path.join(std.path.join(app.clone(), "Contents"), "Resources"), "en.lproj")
+            std.sys.Fs.make_dir_all(en_dir.clone())?
+            let strings_path = std.path.join(en_dir, "InfoPlist.strings")
+            std.sys.Fs.write(strings_path, std.bytes.of_str("\"CFBundleDisplayName\" = \"Proton VPN\";\n"))?
+            let languages: Vec<str> = ["fr_FR", "fr", "en_US", "en"]
+            let entries = scan_with_languages([root], languages)
+            assert entries.len() == 1
+            assert entries[0].title == "ProtonVPN"
+            assert entries[0].aliases.contains("Proton VPN")
+            let scored = bloodstream_engine.adapters.outbound.search.score_entries("proton vpn", entries)
+            assert scored.len() == 1
+            assert scored[0].entry.id == entries[0].id
+            true
+        })?;
+        assert done
+    }
+}
+
+test "locale candidates include all preferred languages" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOODSTREAM_LOCALE", "fr-FR,es-VE")
+        let languages = default_languages()
+        assert languages.contains("fr_FR")
+        assert languages.contains("es_VE")
+        assert languages.contains("fr")
+        assert languages.contains("es")
+        std.sys.Env.Test.unset("BLOODSTREAM_LOCALE")
+    }
+}
+
+test "malformed loctable returns no aliases without trapping" {
+    let malformed = std.bytes.Bytes.new()
+    malformed.push_bytes(b"bplist00")
+    let z = 0u64
+    while z < 6u64 {
+        malformed.push_byte(0u8)
+        z += 1u64
+    }
+    malformed.push_byte(8u8)
+    malformed.push_byte(8u8)
+    malformed.push_u64_be(1u64)
+    malformed.push_u64_be(0u64)
+    malformed.push_u64_be(0xFFFFFFFFFFFFFFFCu64)
+    let languages: Vec<str> = ["en"]
+    assert localized_name_from_plist_bytes(malformed.into_vec(), languages) is .None
+}
+
+test "strings parser strips UTF-8 BOM and decodes standard escapes" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-loc-escapes", |root: str| -> bool {
+            let escape_app = std.path.join(root, "Escape.app")
+            let es_dir = std.path.join(std.path.join(std.path.join(escape_app.clone(), "Contents"), "Resources"), "es.lproj")
+            std.sys.Fs.make_dir_all(es_dir.clone())?
+            let escape_strings = "\"CFBundleDisplayName\" = \"Caf\\U00e9\";\n"
+            std.sys.Fs.write(std.path.join(es_dir, "InfoPlist.strings"), std.bytes.of_str(escape_strings))?
+            let languages: Vec<str> = ["es_VE", "es", "en"]
+            let aliases = localized_aliases(escape_app, "Cafe".clone(), languages)
+            assert aliases.contains("Café")
+
+            let bom_app = std.path.join(root, "Bom.app")
+            let en_dir = std.path.join(std.path.join(std.path.join(bom_app.clone(), "Contents"), "Resources"), "en.lproj")
+            std.sys.Fs.make_dir_all(en_dir.clone())?
+            let raw = std.bytes.Bytes.new()
+            raw.push_byte(0xEFu8)
+            raw.push_byte(0xBBu8)
+            raw.push_byte(0xBFu8)
+            raw.push_str("\"CFBundleDisplayName\" = \"Calculadora\";\n")
+            std.sys.Fs.write(std.path.join(en_dir, "InfoPlist.strings"), raw.into_vec())?
+            let bom_languages: Vec<str> = ["en_US", "en"]
+            let bom_aliases = localized_aliases(bom_app, "Calculator".clone(), bom_languages)
+            assert bom_aliases.contains("Calculadora")
+            true
+        })?;
+        assert done
+    }
+}
+
+test "locale candidates mirror shell script and region order" {
+    let languages = languages_for_locale("zh-Hant-HK,en-US")
+    assert languages[0] == "zh_Hant_HK"
+    assert languages[1] == "zh_Hant"
+    assert languages[2] == "zh_HK"
+    assert languages[3] == "zh_TW"
+    assert languages[4] == "zh_MO"
+    assert languages[5] == "zh"
+    assert languages[6] == "en_US"
+}
+
+test "localized aliases match shell for zh-Hant-HK and yue-Hans-CN" {
+    provide { std.sys.Host } {
+        let calendar_path = "/System/Applications/Calendar.app"
+        if std.sys.Fs.exists(calendar_path)? {
+            let zh = languages_for_locale("zh-Hant-HK,en-US")
+            let calendar_aliases = localized_aliases(calendar_path, "Calendar".clone(), zh)
+            assert calendar_aliases.contains("日曆")
+        }
+        let maps_path = "/System/Applications/Maps.app"
+        if std.sys.Fs.exists(maps_path)? {
+            let yue = languages_for_locale("yue-Hans-CN")
+            let maps_aliases = localized_aliases(maps_path, "Maps".clone(), yue)
+            assert maps_aliases.contains("地图")
+        }
+    }
+}
+
+test "localized alias resolves system app display name" {
+    provide { std.sys.Host } {
+        let calc = "/System/Applications/Calculator.app"
+        if std.sys.Fs.exists(calc)? {
+            let languages: Vec<str> = ["es_VE", "es", "en"]
+            let aliases = localized_aliases(calc.clone(), "Calculator".clone(), languages)
+            assert aliases.contains("Calculadora")
+            let zh: Vec<str> = ["zh_Hans_CN", "zh_CN", "zh", "en"]
+            let zh_aliases = localized_aliases(calc.clone(), "Calculator".clone(), zh)
+            assert zh_aliases.contains("计算器")
+        }
+    }
+}

@@ -1,0 +1,262 @@
+namespace bloodstream_engine.tests.rpc_contract
+
+priv fn entry(title: str, subtitle: str, path: str) -> bloodstream_engine.core.domain.AppEntry {
+    bloodstream_engine.core.domain.AppEntry {
+        id: "app:$path".clone(),
+        kind: "app",
+        title: title.clone(),
+        subtitle: subtitle.clone(),
+        path: path.clone(),
+        actions: ["open"],
+        default_action: "open",
+        aliases: [],
+    }
+}
+
+priv fn fixture_entries() -> Vec<bloodstream_engine.core.domain.AppEntry> {
+    [
+        entry("Terminal", "Utilities", "/System/Applications/Utilities/Terminal.app"),
+        entry("Calculator", "Applications", "/System/Applications/Calculator.app"),
+        entry("Calendar", "Applications", "/System/Applications/Calendar.app"),
+    ]
+}
+
+layer ContractCatalog(
+    entries: Vec<bloodstream_engine.core.domain.AppEntry>,
+    available: bool,
+): bloodstream_engine.core.ports.AppCatalog {
+    fn entries() -> Vec<bloodstream_engine.core.domain.AppEntry> {
+        let out: Vec<bloodstream_engine.core.domain.AppEntry> = []
+        for item in entries { out.push(item.clone()) }
+        out
+    }
+
+    fn lookup(id: str) -> Option<bloodstream_engine.core.domain.AppEntry> {
+        for item in entries {
+            if item.id == id { return .Some(item.clone()) }
+        }
+        .None
+    }
+
+    fn path_exists(_path: str) -> bool { available }
+}
+
+layer ContractRanker: bloodstream_engine.core.ports.Ranker {
+    fn score(query: str, entries: Vec<bloodstream_engine.core.domain.AppEntry>) -> Vec<bloodstream_engine.core.domain.ScoredApp> {
+        let needle = std.text.lower(query)
+        let out: Vec<bloodstream_engine.core.domain.ScoredApp> = []
+        for item in entries {
+            if std.text.lower(item.title).contains(needle) {
+                out.push(bloodstream_engine.core.domain.ScoredApp { entry: item.clone(), score: 42 })
+            }
+        }
+        out
+    }
+}
+
+layer ContractUsageStore: bloodstream_engine.core.ports.UsageStore {
+    fn record(_item_id: str) fails { bloodstream_engine.core.domain.StoreError } { () }
+}
+
+layer ContractFailingUsageStore: bloodstream_engine.core.ports.UsageStore {
+    fn record(_item_id: str) fails { bloodstream_engine.core.domain.StoreError } {
+        fail bloodstream_engine.core.domain.StoreError {}
+    }
+}
+
+priv fn call(line: str) -> str
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+        bloodstream_engine.core.ports.UsageStore,
+    } {
+    bloodstream_engine.adapters.inbound.rpc.handle_line(line) ?? ""
+}
+
+priv fn assert_golden(request: str, expected: str)
+    needs {
+        bloodstream_engine.core.ports.AppCatalog,
+        bloodstream_engine.core.ports.Ranker,
+        bloodstream_engine.core.ports.UsageStore,
+    } {
+    let actual = call(request)
+    assert actual == expected
+}
+
+test "contract system.hello success and invalid params goldens" {
+    provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractUsageStore } {
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"2026.1231.0-beta.0\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.26\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":\"hello-2\",\"method\":\"system.hello\",\"params\":{\"protocol\":1}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"hello-2\",\"result\":{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.26\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"system.hello\"}",
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"system.hello\",\"params\":{\"protocol\":\"1\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+    }
+}
+
+test "contract system.ping success and invalid params goldens" {
+    provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractUsageStore } {
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.ping\"}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":\"ping\",\"method\":\"system.ping\",\"params\":{}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"ping\",\"result\":{}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"system.ping\",\"params\":[1]}",
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+    }
+}
+
+test "contract query empty limit clamp default invalid params and app item shape goldens" {
+    provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractUsageStore } {
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"query\",\"params\":{\"text\":\"\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"items\":[]}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"query\",\"params\":{\"text\":\"term\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"items\":[{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"kind\":\"app\",\"title\":\"Terminal\",\"subtitle\":\"Utilities\",\"path\":\"/System/Applications/Utilities/Terminal.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"}]}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"query\",\"params\":{\"text\":\"cal\",\"limit\":0}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"items\":[{\"id\":\"app:/System/Applications/Calculator.app\",\"kind\":\"app\",\"title\":\"Calculator\",\"subtitle\":\"Applications\",\"path\":\"/System/Applications/Calculator.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"}]}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"query\",\"params\":{\"text\":\"cal\",\"limit\":999}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"items\":[{\"id\":\"app:/System/Applications/Calculator.app\",\"kind\":\"app\",\"title\":\"Calculator\",\"subtitle\":\"Applications\",\"path\":\"/System/Applications/Calculator.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"},{\"id\":\"app:/System/Applications/Calendar.app\",\"kind\":\"app\",\"title\":\"Calendar\",\"subtitle\":\"Applications\",\"path\":\"/System/Applications/Calendar.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"}]}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"query\",\"params\":{\"text\":\"term\",\"limit\":1}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"items\":[{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"kind\":\"app\",\"title\":\"Terminal\",\"subtitle\":\"Utilities\",\"path\":\"/System/Applications/Utilities/Terminal.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"}]}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"query\",\"params\":{}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"query\",\"params\":{\"text\":5}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"query\",\"params\":{\"text\":\"term\",\"limit\":\"many\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+    }
+}
+
+test "contract action.run success unknown action missing app and storage failure goldens" {
+    provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractUsageStore } {
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"effect\":{\"kind\":\"open\",\"value\":\"/System/Applications/Utilities/Terminal.app\"}}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"reveal\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"action.run\",\"params\":{\"id\":\"app:/Applications/Missing.app\",\"action\":\"open\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32001,\"message\":\"App not found\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"action.run\",\"params\":{\"action\":\"open\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
+        )
+    }
+    provide { ContractCatalog(fixture_entries(), false), ContractRanker, ContractUsageStore } {
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32001,\"message\":\"App not found\"}}"
+        )
+    }
+    provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractFailingUsageStore } {
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}"
+        )
+    }
+}
+
+test "contract query matches localized app aliases" {
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calculator.app",
+            kind: "app",
+            title: "Calculator",
+            subtitle: "Applications",
+            path: "/System/Applications/Calculator.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calculadora"],
+        },
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calendar.app",
+            kind: "app",
+            title: "Calendar",
+            subtitle: "Applications",
+            path: "/System/Applications/Calendar.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calendario"],
+        },
+    ]
+    provide {
+        ContractCatalog(entries, true),
+        bloodstream_engine.adapters.outbound.search.FuzzyRanker,
+        ContractUsageStore,
+    } {
+        let calculator = call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"query\",\"params\":{\"text\":\"calculadora\"}}")
+        assert calculator.contains("\"title\":\"Calculator\"")
+        assert !calculator.contains("\"title\":\"Calendar\"")
+        let calendar = call("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"query\",\"params\":{\"text\":\"calendario\"}}")
+        assert calendar.contains("\"title\":\"Calendar\"")
+        assert !calendar.contains("\"title\":\"Calculator\"")
+    }
+}
+
+test "contract parse invalid request unknown methods and id preservation goldens" {
+    provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractUsageStore } {
+        assert_golden(
+            "{not json",
+            "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"
+        )
+        assert_golden(
+            "[]",
+            "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"system.ping\"}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32600,\"message\":\"Invalid request\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"method\":\"system.ping\"}",
+            "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":\"unknown-1\",\"method\":\"extension.run\",\"params\":{}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"unknown-1\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"ai.ask\",\"params\":{}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":42,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
+        )
+        assert_golden(
+            "{\"jsonrpc\":\"2.0\",\"id\":\"preserve-me\",\"method\":\"system.ping\"}",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"preserve-me\",\"result\":{}}"
+        )
+    }
+}
