@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engineClient: EngineClient?
@@ -33,15 +34,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let scenario = e2eScenario {
             let env = ProcessInfo.processInfo.environment
-            let outPath = env["BLOODSTREAM_E2E_OUT"]
-                ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("bloodstream-e2e-ui")
+            if let isolationError = E2EIsolation.validationError(environment: env) {
+                let message = "Bloodstream E2E startup refused: \(isolationError)\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                exit(2)
+            }
+            guard let isolatedDefaults = AppDefaults.isolated(environment: env),
+                  let outPath = env[E2EIsolation.outDirKey], !outPath.isEmpty else {
+                FileHandle.standardError.write(Data("Bloodstream E2E startup refused: missing isolated defaults/output\n".utf8))
+                exit(2)
+            }
             let outURL = URL(fileURLWithPath: outPath, isDirectory: true)
             try? FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
             let driver = UIE2EDriver(
                 panel: panel,
                 engineClient: client,
                 scenario: scenario,
-                defaults: AppDefaults.resolve(environment: env),
+                defaults: isolatedDefaults,
                 outDir: outURL
             )
             e2eDriver = driver

@@ -39,8 +39,12 @@ final class UIE2EDriver {
     private var finished = false
     private var engineReady = false
     private var lastEngineFailure: String?
-    private var savedPasteboard: [SavedPasteboardItem]?
-    private var savedClipboardText: String?
+
+    private enum ClipboardRestoreOutcome: Equatable {
+        case restored
+        case skippedNewerCopy
+        case failed
+    }
 
     init(panel: PanelController, engineClient: EngineClient, scenario: String, defaults: UserDefaults, outDir: URL) {
         self.panel = panel
@@ -54,7 +58,6 @@ final class UIE2EDriver {
         guard !started else { return }
         started = true
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        snapshotPasteboard()
         Task { @MainActor in
             await self.run()
         }
@@ -91,6 +94,10 @@ final class UIE2EDriver {
 
     private func runPanel() async {
         panel.e2eSetSuppressResignKeyHide(true)
+        guard defaults !== UserDefaults.standard else {
+            await record("isolated defaults suite is used", passed: false, detail: "refusing to write to standard defaults in E2E mode")
+            return
+        }
         let markerKey = "e2e.defaults.marker"
         let markerValue = "run-\(UUID().uuidString)"
         defaults.set(markerValue, forKey: markerKey)
@@ -112,15 +119,16 @@ final class UIE2EDriver {
             detail: shown ? "window \(panel.e2ePanelWindowNumber()) visible" : "panel did not become visible"
         )
 
+        let fixturePath = expectedFixturePath()
         let fixtureGeneration = panel.e2eSetSearchText("fixture")
         let fixtureReady = await waitUntil(timeout: 6) {
             self.panel.e2eAcceptedGeneration() == fixtureGeneration
-                && self.panel.e2eResults().contains { $0.kind == "app" && $0.title == "Fixture" && $0.path.hasSuffix("/Fixture.app") }
+                && self.panel.e2eResults().contains { self.isExpectedFixture($0, expectedPath: fixturePath) }
         }
         await record(
             "fixture query renders app result",
             passed: fixtureReady,
-            detail: fixtureReady ? resultSummary() : "Fixture.app result missing (\(resultSummary()))"
+            detail: fixtureReady ? resultSummary() : "expected Fixture.app result missing (\(resultSummary()))"
         )
         if fixtureReady {
             await captureScreenshot(named: "01-panel-fixture-results")
@@ -171,15 +179,30 @@ final class UIE2EDriver {
         )
         if calcReady {
             await captureScreenshot(named: "02-calculator-result")
+            let pasteboard = NSPasteboard.general
+            let snapshot = currentPasteboardSnapshot()
+            let beforeCount = pasteboard.changeCount
             panel.e2eActivateSelected()
             let copied = await waitUntil(timeout: 2) {
                 NSPasteboard.general.string(forType: .string) == "4"
             }
+            let visibleAfterCopy = panel.e2eIsPanelVisible()
             await record(
                 "calculator Enter copies canonical 4 and keeps panel visible",
-                passed: copied && panel.e2eIsPanelVisible(),
-                detail: "clipboard=\(NSPasteboard.general.string(forType: .string) ?? "nil") visible=\(panel.e2eIsPanelVisible())"
+                passed: copied && visibleAfterCopy,
+                detail: "copied=\(copied) visible=\(visibleAfterCopy)"
             )
+            let afterCount = pasteboard.changeCount
+            if afterCount == beforeCount {
+                await record("clipboard restored to pre-run value", passed: true, detail: "unchanged=true")
+            } else {
+                let outcome = restorePasteboardIfOwned(snapshot, expectedChangeCount: afterCount)
+                await record(
+                    "clipboard restored to pre-run value",
+                    passed: outcome != .failed,
+                    detail: "restored=\(outcome == .restored) newerCopyPreserved=\(outcome == .skippedNewerCopy)"
+                )
+            }
         } else {
             await record("calculator Enter copies canonical 4 and keeps panel visible", passed: false, detail: "calculator result not ready")
         }
@@ -194,17 +217,18 @@ final class UIE2EDriver {
                 && first.copyValue == nil
                 && self.panel.e2eSelectedRow() == 0
         }
-        let clipboardBeforeError = NSPasteboard.general.string(forType: .string)
+        let clipboardChangeCountBeforeError = NSPasteboard.general.changeCount
         panel.e2eActivateSelected()
         try? await Task.sleep(for: .milliseconds(250))
-        let clipboardAfterError = NSPasteboard.general.string(forType: .string)
+        let clipboardChangeCountAfterError = NSPasteboard.general.changeCount
+        let clipboardUnchanged = clipboardChangeCountAfterError == clipboardChangeCountBeforeError
         await record(
             "calculator error row renders and Enter is a no-op",
             passed: errorReady
                 && panel.e2eFlowBarState() == .calculatorError
-                && clipboardAfterError == clipboardBeforeError
+                && clipboardUnchanged
                 && panel.e2eIsPanelVisible(),
-            detail: "\(resultSummary()) flowBar=\(panel.e2eFlowBarState()) clipboardUnchanged=\(clipboardAfterError == clipboardBeforeError)"
+            detail: "\(resultSummary()) flowBar=\(panel.e2eFlowBarState()) clipboardUnchanged=\(clipboardUnchanged)"
         )
         if errorReady {
             await captureScreenshot(named: "03-calculator-error")
@@ -214,7 +238,7 @@ final class UIE2EDriver {
         let openReady = await waitUntil(timeout: 6) {
             guard self.panel.e2eAcceptedGeneration() == openGeneration,
                   let first = self.panel.e2eResults().first else { return false }
-            return first.kind == "app" && first.title == "Fixture" && self.panel.e2eSelectedRow() == 0
+            return self.isExpectedFixture(first, expectedPath: fixturePath) && self.panel.e2eSelectedRow() == 0
         }
         if openReady {
             panel.e2eActivateSelected()
@@ -306,9 +330,29 @@ final class UIE2EDriver {
         }
     }
 
-    private func snapshotPasteboard() {
+    private func expectedFixturePath() -> String {
+        guard let raw = ProcessInfo.processInfo.environment[E2EIsolation.fixtureAppKey], !raw.isEmpty else { return "" }
+        return canonicalPath(raw)
+    }
+
+    private func canonicalPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else {
+            return URL(fileURLWithPath: path).standardizedFileURL.path
+        }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    private func isExpectedFixture(_ item: AppResult, expectedPath: String) -> Bool {
+        guard !expectedPath.isEmpty else { return false }
+        return item.kind == "app"
+            && item.title == "Fixture"
+            && item.path == expectedPath
+            && item.id == "app:\(expectedPath)"
+    }
+
+    private func currentPasteboardSnapshot() -> [SavedPasteboardItem] {
         let pasteboard = NSPasteboard.general
-        savedClipboardText = pasteboard.string(forType: .string)
         var saved: [SavedPasteboardItem] = []
         for item in pasteboard.pasteboardItems ?? [] {
             var entries: [(NSPasteboard.PasteboardType, Data)] = []
@@ -317,17 +361,33 @@ final class UIE2EDriver {
                     entries.append((type, data))
                 }
             }
+            entries.sort { $0.0.rawValue < $1.0.rawValue }
             saved.append(SavedPasteboardItem(entries: entries))
         }
-        savedPasteboard = saved
+        return saved
     }
 
-    private func restorePasteboard() {
-        guard let saved = savedPasteboard else { return }
-        savedPasteboard = nil
+    private func pasteboardSnapshotMatches(_ lhs: [SavedPasteboardItem], _ rhs: [SavedPasteboardItem]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for (left, right) in zip(lhs, rhs) {
+            guard left.entries.count == right.entries.count else { return false }
+            for ((leftType, leftData), (rightType, rightData)) in zip(left.entries, right.entries) {
+                guard leftType == rightType, leftData == rightData else { return false }
+            }
+        }
+        return true
+    }
+
+    private func restorePasteboardIfOwned(
+        _ snapshot: [SavedPasteboardItem],
+        expectedChangeCount: Int
+    ) -> ClipboardRestoreOutcome {
         let pasteboard = NSPasteboard.general
+        guard pasteboard.changeCount == expectedChangeCount else {
+            return .skippedNewerCopy
+        }
         pasteboard.clearContents()
-        let items: [NSPasteboardItem] = saved.map { savedItem in
+        let items: [NSPasteboardItem] = snapshot.map { savedItem in
             let item = NSPasteboardItem()
             for (type, data) in savedItem.entries {
                 item.setData(data, forType: type)
@@ -337,6 +397,7 @@ final class UIE2EDriver {
         if !items.isEmpty {
             pasteboard.writeObjects(items)
         }
+        return pasteboardSnapshotMatches(snapshot, currentPasteboardSnapshot()) ? .restored : .failed
     }
 
     private func writeReport(final: Bool) {
@@ -360,13 +421,6 @@ final class UIE2EDriver {
     private func finish() async {
         guard !finished else { return }
         finished = true
-        restorePasteboard()
-        let current = NSPasteboard.general.string(forType: .string)
-        await record(
-            "clipboard restored to pre-run value",
-            passed: current == savedClipboardText,
-            detail: "text=\(current ?? "nil")"
-        )
         writeReport(final: true)
         print("E2E UI driver finished scenario=\(scenario) passed=\(steps.allSatisfy(\.passed))")
         fflush(stdout)

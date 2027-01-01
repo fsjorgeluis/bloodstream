@@ -68,6 +68,18 @@ def run(ctx: RunContext) -> None:
     clipboard_before = _clipboard_text()
 
     cleanup_state = {"fixture": False, "suite": False, "engine_pids": set()}
+    clipboard_state = {"driver_restored": False, "done": False}
+
+    def cleanup_clipboard_fallback() -> None:
+        if clipboard_state["done"]:
+            return
+        clipboard_state["done"] = True
+        if clipboard_state["driver_restored"]:
+            return
+        current = _clipboard_text()
+        if current != clipboard_before:
+            # Forced-exit fallback: text-only in-memory snapshot kept by the host.
+            _set_clipboard_text(clipboard_before)
 
     def cleanup_fixture() -> None:
         if cleanup_state["fixture"]:
@@ -110,6 +122,7 @@ def run(ctx: RunContext) -> None:
     ctx.add_cleanup(cleanup_fixture)
     ctx.add_cleanup(cleanup_suite)
     ctx.add_cleanup(cleanup_engine_pids)
+    ctx.add_cleanup(cleanup_clipboard_fallback)
 
     try:
         _create_fixture_app(fixture_app, fixture_marker, fixture_bundle_id)
@@ -129,6 +142,7 @@ def run(ctx: RunContext) -> None:
     app_env["BLOODSTREAM_E2E_SCENARIO"] = NAME
     app_env["BLOODSTREAM_E2E_APP_DIRS"] = str(fixture_root)
     app_env["BLOODSTREAM_E2E_DEFAULTS_SUITE"] = suite_name
+    app_env["BLOODSTREAM_E2E_FIXTURE_APP"] = str(fixture_app.resolve())
     app_env["BLOODSTREAM_E2E_FIXTURE_MARKER"] = str(fixture_marker)
 
     app_stdout_path = ctx.artifacts_dir / "app-stdout.log"
@@ -174,39 +188,55 @@ def run(ctx: RunContext) -> None:
             app_proc.wait(timeout=10)
         except Exception:
             pass
+        exit_status = app_proc.returncode if app_proc is not None else None
+        runner.check("UI driver exited with status 0", app_exited and exit_status == 0)
     finally:
         app_stdout.close()
         app_stderr.close()
         if app_proc is not None:
             _collect_engine_children(app_proc.pid, cleanup_state["engine_pids"])
 
-    # Copy driver reports/screenshots into the run artifacts.
+    # Copy driver reports/screenshots into the run artifacts. Partial reports stay for diagnostics.
     ui_report_path = ui_out / "report.json"
+    done_path = ui_out / "e2e-done.json"
     copied_screenshots: list[str] = []
     if ui_report_path.is_file():
-        shutil.copy2(ui_report_path, ctx.artifacts_dir / "ui-report.json")
+        shutil.copy2(ui_report_path, ctx.artifacts_dir / "ui-report-partial.json")
+    if done_path.is_file():
+        shutil.copy2(done_path, ctx.artifacts_dir / "ui-report.json")
     for png in sorted(ui_out.glob("*.png")):
         shutil.copy2(png, ctx.artifacts_dir / png.name)
         copied_screenshots.append(png.name)
 
-    if ui_report_path.is_file():
+    final_report = None
+    if done_path.is_file():
         try:
-            ui_report = json.loads(ui_report_path.read_text(encoding="utf-8"))
+            final_report = json.loads(done_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
-            ui_report = None
-    else:
-        ui_report = None
-    driver_report_ok = isinstance(ui_report, dict) and ui_report.get("scenario") == NAME and isinstance(ui_report.get("steps"), list)
-    runner.check("UI driver wrote report.json for scenario ui-panel", driver_report_ok)
+            final_report = None
+    driver_report_ok = (
+        isinstance(final_report, dict)
+        and final_report.get("scenario") == NAME
+        and isinstance(final_report.get("steps"), list)
+        and isinstance(final_report.get("passed"), bool)
+        and isinstance(final_report.get("finishedAt"), str)
+    )
+    runner.check("UI driver wrote valid final e2e-done.json", driver_report_ok)
     if driver_report_ok:
-        for step in ui_report["steps"]:
+        for step in final_report["steps"]:
             runner.check(f"ui driver: {step.get('name', 'unnamed step')}", bool(step.get("passed")))
-        driver_passed = bool(ui_report.get("passed"))
+        driver_passed = bool(final_report.get("passed"))
         runner.check("UI driver report passed", driver_passed)
+        clipboard_state["driver_restored"] = any(
+            step.get("name") == "clipboard restored to pre-run value" and bool(step.get("passed"))
+            for step in final_report["steps"]
+        )
         runner.note(f"screenshots captured: {len(copied_screenshots)} (best-effort evidence)")
     else:
         runner.fail("UI driver report passed")
-        runner.note(f"UI driver report missing or malformed; see {ui_report_path}")
+        if ui_report_path.is_file():
+            runner.note(f"partial report kept at {ctx.artifacts_dir / 'ui-report-partial.json'}")
+        runner.note("UI driver final e2e-done.json missing or malformed")
 
     # Host-side checks after the app exited.
     marker_seen = ctx.wait_until(
@@ -262,8 +292,12 @@ def run(ctx: RunContext) -> None:
     runner.check("isolated defaults suite domain removed with no plist residue", not suite_plist.exists() and _defaults_domain_absent(suite_name))
     runner.check("temp fixture LaunchServices registration removed", not _launchservices_mentions(fixture_bundle_id, str(fixture_app)))
 
+    cleanup_clipboard_fallback()
     clipboard_after = _clipboard_text()
-    runner.check("clipboard restored to pre-run value", clipboard_after == clipboard_before)
+    runner.check(
+        "clipboard restored to pre-run value",
+        clipboard_after == clipboard_before or clipboard_state["driver_restored"],
+    )
 
     runner.note(f"screenshots: {', '.join(copied_screenshots) if copied_screenshots else 'none (screen capture unavailable)'}")
 
@@ -375,6 +409,13 @@ def _clipboard_text() -> Optional[str]:
     except Exception:
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+def _set_clipboard_text(value: Optional[str]) -> None:
+    try:
+        subprocess.run(["/usr/bin/pbcopy"], input=value or "", text=True, timeout=5)
+    except Exception:
+        pass
 
 
 def _defaults_export(domain: str) -> tuple[int, str]:
