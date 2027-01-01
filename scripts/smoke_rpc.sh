@@ -11,8 +11,17 @@ engine="$repo/.build/product/engine/bloodstream-engine"
 mkdir -p "$(dirname "$engine")"
 (cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine" >/dev/null)
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-rpc-smoke.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+tmp_root="$repo/.build/tmp"
+mkdir -p "$tmp_root"
+tmp="$(mktemp -d "$tmp_root/bs-rpc-smoke.XXXXXX")"
+cleanup() {
+  rm -rf "$tmp"
+  rmdir "$tmp_root" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 out="$tmp/stdout.ndjson"
 err="$tmp/stderr.log"
