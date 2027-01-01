@@ -511,7 +511,7 @@ pub fn calculator_evaluate(source: str) -> CalculatorOutcome {
 
 priv fn token_ends_value(token: str) -> bool {
     token == ")" || token == "pi" || token == "e" || token == "!" || token == "%" || token == "°"
-        || (token.len() > 0 && token.byte(0) >= 48u8 && token.byte(0) <= 57u8)
+        || calculator_numeric_literal(token)
 }
 
 priv fn token_starts_value(token: str) -> bool {
@@ -565,19 +565,37 @@ priv fn calculator_serialize_tokens(tokens: Vec<str>) -> str {
 priv fn calculator_divisor_end(tokens: Vec<str>, start: u64) -> u64 {
     let depth = 0u64
     let i = start
+    let expecting_operand = true
     while i < tokens.len() {
         let token = tokens[i]
         if token == "(" {
             depth += 1u64
+            expecting_operand = true
         } else if token == ")" {
             if depth == 0u64 { break }
             depth -= 1u64
-        } else if depth == 0u64 && (token == "+" || token == "-" || token == "*" || token == "/" || token == "mod" || token == ",") {
-            if (token == "+" || token == "-") && (i == start || tokens[i - 1u64] == "^") {
+            expecting_operand = false
+        } else if depth == 0u64 && (token == "+" || token == "-") {
+            if expecting_operand || (i > start && tokens[i - 1u64] == "^") {
+                expecting_operand = true
                 i += 1u64
                 continue
             }
             break
+        } else if depth == 0u64 && (token == "*" || token == "/" || token == ",") {
+            break
+        } else if depth == 0u64 && token == "mod" {
+            if i + 1u64 < tokens.len() && tokens[i + 1u64] == "(" && expecting_operand {
+                expecting_operand = false
+            } else if expecting_operand {
+                expecting_operand = false
+            } else {
+                break
+            }
+        } else if token == "^" {
+            expecting_operand = true
+        } else {
+            expecting_operand = false
         }
         i += 1u64
     }
