@@ -112,12 +112,14 @@ priv fn parse_expression(mut parser: CalculatorParser) -> Result<f64, Calculator
                 parser.percent_seen = false
                 let right = parse_term(mut parser)?
                 value += if parser.percent_seen { value * right } else { right }
+                parser.percent_seen = false
             }
             .Some(op) if op == "-" => {
                 parser.cursor += 1u64
                 parser.percent_seen = false
                 let right = parse_term(mut parser)?
                 value -= if parser.percent_seen { value * right } else { right }
+                parser.percent_seen = false
             }
             _ => break,
         }
@@ -133,12 +135,14 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
             .Some(op) if op == "*" => {
                 parser.cursor += 1u64
                 value *= parse_implicit_product(mut parser)?
+                parser.percent_seen = false
             }
             .Some(op) if op == "/" => {
                 parser.cursor += 1u64
                 let divisor = parse_implicit_product(mut parser)?
                 if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Division by zero" }) }
                 value /= divisor
+                parser.percent_seen = false
             }
             .Some(op) if op == "mod" => {
                 parser.cursor += 1u64
@@ -146,6 +150,7 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                 if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Modulo by zero" }) }
                 let quotient = (value / divisor).to_i64().to_f64()
                 value -= quotient * divisor
+                parser.percent_seen = false
             }
             _ => break,
         }
@@ -160,7 +165,10 @@ priv fn parse_implicit_product(mut parser: CalculatorParser) -> Result<f64, Calc
             .Some(next) if next == "(" || next == "pi" || next == "e"
                 || (next.len() > 0 && next.byte(0) >= 48u8 && next.byte(0) <= 57u8)
                 || next == "sqrt" || next == "cbrt" || next == "abs" || next == "sin"
-                || next == "cos" || next == "tan" => value *= parse_unary(mut parser)?,
+                || next == "cos" || next == "tan" => {
+                    value *= parse_unary(mut parser)?
+                    parser.percent_seen = false
+                },
             _ => break,
         }
     }
@@ -292,6 +300,9 @@ priv fn parse_atom(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                     .None => return .Err(calculator_incomplete("Expected closing parenthesis")),
                     _ => return .Err(calculator_syntax("Expected closing parenthesis")),
                 }
+                // A percent inside a function argument is a scalar argument and must not
+                // leak into an enclosing additive expression.
+                parser.percent_seen = false
                 if second is .Some(other) { return calculator_function2(token, argument, other) }
                 return calculator_function(token, argument)
             }
@@ -319,25 +330,38 @@ priv fn calculator_sqrt(value: f64) -> f64 {
 }
 
 priv fn calculator_function(name: str, value: f64) -> Result<f64, CalculatorError> {
+    if !calculator_is_finite(value) {
+        return .Err(CalculatorError { kind: .Overflow, message: "Function input is outside the finite range" })
+    }
     if name == "abs" { return .Ok(if value < 0.0 { -value } else { value }) }
     if name == "sqrt" {
         if value < 0.0 { return .Err(CalculatorError { kind: .Domain, message: "Square root requires a nonnegative value" }) }
         return .Ok(calculator_sqrt(value))
     }
     if name == "cbrt" {
-        let guess: f64 = if value < 0.0 { -1.0 } else { 1.0 }
+        if value == 0.0 { return .Ok(0.0) }
+        let negative = value < 0.0
+        let scaled = if negative { -value } else { value }
+        let scale = 0i64
+        while scaled >= 1000.0 { scaled /= 1000.0; scale += 1 }
+        while scaled < 1.0 { scaled *= 1000.0; scale -= 1 }
+        let guess: f64 = 1.0
         let i = 0u64
         while i < 80u64 {
-            guess = (2.0 * guess + value / (guess * guess)) / 3.0
+            guess = (2.0 * guess + scaled / (guess * guess)) / 3.0
             i += 1u64
         }
-        return .Ok(guess)
+        let factor: f64 = 1.0
+        if scale > 0 { for _ in 0..scale.to_u64() { factor *= 10.0 } }
+        else { for _ in 0..(0i64 - scale).to_u64() { factor /= 10.0 } }
+        return .Ok(if negative { -guess * factor } else { guess * factor })
     }
     if name == "floor" { return .Ok(value.to_i64().to_f64() - if value < 0.0 && value != value.to_i64().to_f64() { 1.0 } else { 0.0 }) }
     if name == "ceil" { return .Ok(value.to_i64().to_f64() + if value > 0.0 && value != value.to_i64().to_f64() { 1.0 } else { 0.0 }) }
     if name == "round" { return .Ok(if value < 0.0 { (value - 0.5).to_i64().to_f64() } else { (value + 0.5).to_i64().to_f64() }) }
     if name == "ln" || name == "log" {
         if value <= 0.0 { return .Err(CalculatorError { kind: .Domain, message: "Logarithm requires a positive value" }) }
+        if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Logarithm input is outside the finite range" }) }
         let result = calculator_ln(value)
         return .Ok(if name == "log" { result / 2.302585092994046 } else { result })
     }
@@ -362,9 +386,14 @@ priv fn calculator_function(name: str, value: f64) -> Result<f64, CalculatorErro
         if name == "cosh" { return .Ok((positive + negative) / 2.0) }
         return .Ok((positive - negative) / (positive + negative))
     }
-    if name == "asinh" { return .Ok(calculator_ln(value + calculator_sqrt(value * value + 1.0))) }
+    if name == "asinh" {
+        if value < 0.0 { return .Ok(-calculator_function("asinh", -value)?) }
+        if value > 1e154 { return .Ok(calculator_ln(value) + 0.6931471805599453) }
+        return .Ok(calculator_ln(value + calculator_sqrt(value * value + 1.0)))
+    }
     if name == "acosh" {
         if value < 1.0 { return .Err(CalculatorError { kind: .Domain, message: "acosh requires a value of at least one" }) }
+        if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "acosh input is outside the finite range" }) }
         return .Ok(calculator_ln(value + calculator_sqrt(value * value - 1.0)))
     }
     if name == "atanh" {
@@ -416,21 +445,21 @@ priv fn token_starts_value(token: str) -> bool {
 }
 
 priv fn calculator_serialize_tokens(tokens: Vec<str>) -> str {
-    if tokens.len() >= 5 && tokens[1] == "/" && tokens[3] == "(" {
-        let grouped = std.bytes.Bytes.new()
-        grouped.push_str(tokens[0])
-        grouped.push_str("/(")
-        grouped.push_str(canonical_number_literal(tokens[2]))
-        grouped.push_byte(42u8)
-        for i in 3..tokens.len() {
-            grouped.push_str(tokens[i])
-        }
-        grouped.push_byte(41u8)
-        return grouped.into_str() ?? ""
-    }
     let output = std.bytes.Bytes.new()
-    for i in 0..tokens.len() {
+    let i = 0u64
+    while i < tokens.len() {
         let token = tokens[i]
+        if token == "/" && i + 2u64 < tokens.len()
+            && token_ends_value(tokens[i + 1u64]) && token_starts_value(tokens[i + 2u64]) {
+            let end = calculator_divisor_end(tokens, i + 1u64)
+            let divisor: Vec<str> = Vec.new()
+            for j in (i + 1u64)..end { divisor.push(tokens[j].clone()) }
+            output.push_str("/(")
+            output.push_str(calculator_serialize_tokens(divisor))
+            output.push_byte(41u8)
+            i = end
+            continue
+        }
         if i > 0 && token_ends_value(tokens[i - 1]) && token_starts_value(token) {
             output.push_byte(42u8)
         }
@@ -439,8 +468,27 @@ priv fn calculator_serialize_tokens(tokens: Vec<str>) -> str {
         } else {
             output.push_str(token)
         }
+        i += 1u64
     }
     output.into_str() ?? ""
+}
+
+priv fn calculator_divisor_end(tokens: Vec<str>, start: u64) -> u64 {
+    let depth = 0u64
+    let i = start
+    while i < tokens.len() {
+        let token = tokens[i]
+        if token == "(" {
+            depth += 1u64
+        } else if token == ")" {
+            if depth == 0u64 { break }
+            depth -= 1u64
+        } else if depth == 0u64 && (token == "+" || token == "-" || token == "*" || token == "/" || token == "mod") {
+            break
+        }
+        i += 1u64
+    }
+    i
 }
 
 priv fn canonical_mantissa(text: str) -> str {
@@ -513,6 +561,15 @@ priv fn calculator_atan(value: f64) -> f64 {
 }
 
 priv fn calculator_sin(value: f64) -> f64 {
+    let half_pi = 1.5707963267948966
+    let quadrant = (value / half_pi).to_i64()
+    if quadrant.to_f64() * half_pi == value {
+        let reduced = quadrant % 4
+        if reduced < 0 { reduced += 4 }
+        if reduced == 0 || reduced == 2 { return 0.0 }
+        if reduced == 1 { return 1.0 }
+        if reduced == 3 { return -1.0 }
+    }
     let tau = 6.283185307179586
     let turns = (value / tau).to_i64().to_f64()
     let x = value - turns * tau

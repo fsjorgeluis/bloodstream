@@ -256,10 +256,22 @@ test "calculator applies additive percentage semantics" {
         .Value(value) => assert value.value == 20.0,
         .Error(_) => assert false,
     }
+    match calculator_evaluate("100+(200+10%)") {
+        .Value(value) => assert value.value == 320.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+abs(10%)") {
+        .Value(value) => assert value.value == 100.1,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+10%*2") {
+        .Value(value) => assert value.value == 100.2,
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator reports domain and overflow errors" {
-    for expression in ["sqrt(-1)", "ln(0)", "asin(2)", "1e309"] {
+    for expression in ["sqrt(-1)", "ln(0)", "ln(10^400)", "cbrt(10^400)", "asinh(10^400)", "asin(2)", "1e309"] {
         match calculator_evaluate(expression) {
             .Error(_) => assert true,
             .Value(_) => assert false,
@@ -291,6 +303,14 @@ test "calculator serialization groups implicit multiplication after division" {
         .Value(value) => assert value.value == 1.0 && value.expression == "6/(2*(1+2))",
         .Error(_) => assert false,
     }
+    match calculator_evaluate("6/2(1+2)+1") {
+        .Value(value) => assert value.value == 2.0 && value.expression == "6/(2*(1+2))+1",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/sqrt(4)") {
+        .Value(value) => assert value.value == 3.0 && value.expression == "6/sqrt(4)",
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator covers trigonometric hyperbolic and angle conversion functions" {
@@ -300,6 +320,44 @@ test "calculator covers trigonometric hyperbolic and angle conversion functions"
             .Value(value) => assert value.value > expected - 0.00001 && value.value < expected + 0.00001,
             .Error(_) => assert false,
         }
+    }
+    match calculator_evaluate("sin(pi)") {
+        .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cos(90°)") {
+        .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("sin(-90°)") {
+        .Value(value) => assert value.value == -1.0 && value.copy_value == "-1",
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator cube root scales its iteration and handles zero" {
+    match calculator_evaluate("cbrt(0)") {
+        .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cbrt(1e24)") {
+        .Value(value) => assert value.value > 99999999.0 && value.value < 100000001.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cbrt(-27)") {
+        .Value(value) => assert value.value > -3.000001 && value.value < -2.999999,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator inverse hyperbolic sine preserves odd symmetry at large magnitude" {
+    match calculator_evaluate("asinh(-1000000000)") {
+        .Value(value) => assert value.value > -21.416414 && value.value < -21.416413,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("asinh(-1e200)") {
+        .Value(value) => assert value.value < -461.0 && value.value > -462.0,
+        .Error(_) => assert false,
     }
 }
 
