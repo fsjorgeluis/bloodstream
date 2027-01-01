@@ -11,3 +11,7 @@ DerivedData/
 
 # Product build output
 /dist/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
