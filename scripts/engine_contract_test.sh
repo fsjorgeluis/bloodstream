@@ -65,7 +65,7 @@ def recv_for(rid, deadline=5.0):
 # Handshake
 send({"jsonrpc": "2.0", "id": 1, "method": "system.hello", "params": {"protocol": 1, "shellVersion": "2026.1231.0-beta.0"}})
 hello = recv_for(1)
-assert hello["result"] == {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.26"}, hello
+assert hello["result"] == {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}, hello
 
 # Errors keep the engine alive and produce valid JSON-RPC.
 send_raw("not json")

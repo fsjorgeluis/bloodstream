@@ -60,3 +60,8 @@ calendar versioning: `YYYY.MDD.P` for stable releases and `YYYY.MDD.P-beta.N` fo
 - Phase 0 spike code is kept in the local-only, gitignored `.local/spikes/` directory and is no
   longer tracked.
 - Product README rewritten to describe the product and use cases instead of implementation details.
+- Blood toolchain upgraded from `0.0.26` to `0.0.30` (`bsqlite` `caps` adds `.Random`; `fuzzy` and
+  `bsqlite` locked to `v0.0.30`); `system.hello` `bloodVersion` now interpolates `BLOOD_VERSION`
+  from a single source of truth; CI/release `BLOOD_VERSION` pins and current docs updated; ADR-0011
+  supersedes ADR-0010.
+- README Blood badge recolored to wine red (`8B0000`) and updated to `0.0.30`.

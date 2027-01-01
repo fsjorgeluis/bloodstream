@@ -18,7 +18,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      BLOOD_VERSION: "0.0.26"
+      BLOOD_VERSION: "0.0.30"
     steps:
       - name: Checkout
         uses: actions/checkout@v4

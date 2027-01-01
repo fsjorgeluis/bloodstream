@@ -1,6 +1,6 @@
 # ADR-0010 — Product versioning and single-package engine layout
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0011
 - **Date:** 2026-12-31
 - **Phase:** 1 (V1.1)
 - **Related:** [ADR-0008](0008-hexagonal-architecture.md), [ADR-0009](0009-vertical-slices.md), [DESIGN.md §3](../DESIGN.md#3-key-decisions), [DESIGN.md §5.1](../DESIGN.md#51-hexagonal-architecture-ports-and-adapters), [DESIGN.md §10](../DESIGN.md#10-performance-and-measurement)
