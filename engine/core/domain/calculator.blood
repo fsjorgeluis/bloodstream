@@ -525,6 +525,18 @@ priv fn calculator_serialize_tokens(tokens: Vec<str>) -> str {
     let i = 0u64
     while i < tokens.len() {
         let token = tokens[i]
+        if token == "mod" {
+            output.push_str(" mod ")
+            let end = calculator_divisor_end(tokens, i + 1u64)
+            let rhs: Vec<str> = Vec.new()
+            for j in (i + 1u64)..end { rhs.push(tokens[j].clone()) }
+            let implicit = calculator_divisor_has_implicit_product(tokens, i)
+            if implicit { output.push_byte(40u8) }
+            output.push_str(calculator_serialize_tokens(rhs))
+            if implicit { output.push_byte(41u8) }
+            i = end
+            continue
+        }
         if token == "/" && calculator_divisor_has_implicit_product(tokens, i) {
             let end = calculator_divisor_end(tokens, i + 1u64)
             let divisor: Vec<str> = Vec.new()
@@ -597,8 +609,17 @@ priv fn calculator_divisor_has_implicit_product(tokens: Vec<str>, slash: u64) ->
         }
         return false
     }
-    if first + 1u64 < tokens.len() && token_ends_value(tokens[first]) && token_starts_value(tokens[first + 1u64]) {
-        return true
+    let end = first + 1u64
+    if token == "(" {
+        // The parenthesized case was handled above.
+    }
+    if token_ends_value(token) {
+        if end < tokens.len() && tokens[end] == "^" {
+            end += 1u64
+            if end < tokens.len() && (tokens[end] == "+" || tokens[end] == "-") { end += 1u64 }
+            if end < tokens.len() { end += 1u64 }
+        }
+        if end < tokens.len() && token_starts_value(tokens[end]) { return true }
     }
     false
 }
@@ -787,15 +808,31 @@ priv fn calculator_identifier_allowed(token: str) -> bool {
 
 priv fn calculator_query_expression(text: str) -> Option<str> {
     if normalize_calculator_phrase(text) is .Some(expression) && calculator_tokens_valid(expression) {
-        return .Some(expression)
+        let lowered_tokens = calculator_tokens(expression)
+        let lowered_signal = false
+        for token in lowered_tokens {
+            if token == "+" || token == "-" || token == "*" || token == "/" || token == "^"
+                || token == "!" || token == "%" || token == "°"
+                || calculator_identifier_allowed(token) || calculator_numeric_literal(token) {
+                lowered_signal = true
+            }
+        }
+        if lowered_signal { return .Some(expression) }
     }
     let tokens = calculator_tokens(text)
     if tokens.is_empty() { return .None }
     let signal = false
+    let depth = 0i64
     for token in tokens {
         if token == "+" || token == "-" || token == "*" || token == "/" || token == "^"
-            || token == "!" || token == "%" || token == "°" || token == "(" || token == ")" || token == "," {
+            || token == "!" || token == "%" || token == "°" {
             signal = true
+        } else if token == "(" {
+            depth += 1
+        } else if token == ")" {
+            if depth == 0 { signal = true } else { depth -= 1 }
+        } else if token == "," {
+            continue
         } else if calculator_identifier_allowed(token) {
             signal = true
         } else if calculator_numeric_literal(token) {
