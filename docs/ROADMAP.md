@@ -64,7 +64,7 @@ the optional FFI smoke check is not on the critical path.
 | 3 | Lua extensions (slices) | 2–3 weeks | Notes + converter extensions sandboxed and working; SDK documented |
 | 4 | AI with user-provided providers (optional, slices) | 1–2 weeks | Streaming chat and context with the user's own tool; works with no providers |
 | 5 | File search and system (slices) | 2–3 weeks | 1M-name index at target latency |
-| 6 | 1.0 and polish (slices) | 2+ weeks | Signed, notarized, updatable app; onboarding; QA gate |
+| 6 | 1.0 and polish (slices) | 2+ weeks | Packaged, self-updatable app (ad-hoc); onboarding; QA gate |
 
 Estimates are for one developer working part-time and are revised at the end of each phase.
 Phase 0 was reduced from 5–8 days to 3–5 days because validation happens inside the same
@@ -291,12 +291,14 @@ without sustained CPU spikes > 5%; no index data loss across restarts.
 |--------|-------|----------------------|----------|--------------------------|
 | `[ ]` | **V6.1 Onboarding & permission flow** | First-run onboarding and permission flow (Accessibility, Full Disk Access, etc.) with clear explanations and graceful degradation; also covers S-03 items not already added in earlier slices. | S-03 | Fresh-install demo on a clean account; each permission explained and optional. |
 | `[ ]` | **V6.2 Themes & accessibility** | Light/dark/transparency theme; VoiceOver labels; full keyboard navigation; IME/accents QA. | S-06; accessibility | Demo both themes, VoiceOver, and keyboard-only use. |
-| `[ ]` | **V6.3 Packaging, signing, notarization & updater** | Developer ID signed and notarized DMG; opt-in updater (no automatic update checks). | S-04, S-05 | DMG installs on a clean machine; updater runs only on request/explicit opt-in. |
+| `[ ]` | **V6.3 Packaging & updater** | Ad-hoc signed zip plus an in-app updater (own Swift module; no Sparkle, no Developer ID); opt-in update checks. | S-04 | Zip installs on a clean machine (one-time Open Anyway); updater verifies the Ed25519-signed release manifest, installs only on user confirmation, and runs checks only on request or explicit opt-in. |
 | `[ ]` | **V6.4 Data management & shortcuts** | Settings export/import, data backup, history cleanup, "delete all data"; configurable keyboard shortcuts. | S-02; ADR-0007 validation | Demo export/import and delete-all; privacy review: no unexplained traffic, `0700`/`0600` permissions, no sensitive data in logs. |
 | `[ ]` | **V6.5 Emoji picker (optional)** | Emoji picker as a Lua extension/example if time allows. | C-08 | Optional as time allows. |
 | `[ ]` | **V6.6 Release QA & upgrade policy** | Manual QA checklist; 0 open P0/P1 bugs; pinned Blood version and upgrade policy; 1.x roadmap sketched. | all | QA checklist passed; release notes; ADRs updated. |
 
-**Exit criteria:** notarized DMG installable build; manual QA checklist passed; 0 open P0/P1 bugs;
+**Updater decision (ad-hoc, no Apple fee):** the updater lives in `apps/macos/Sources/Updater/` and reads an Ed25519-signed manifest published with each GitHub release (zip SHA-256, version, channel; public key in the app). On request or opt-in it checks, notifies (Update / Later / Skip), downloads the zip, verifies it, atomically replaces the bundle and relaunches. Without Developer ID, the first install requires Privacy & Security → Open Anyway, and ad-hoc updates may re-prompt TCC permissions (revisit S-05 if that becomes a problem). Developer ID signing and notarization (S-05) are deferred.
+
+**Exit criteria:** ad-hoc zip installable build with working opt-in updater; manual QA checklist passed; 0 open P0/P1 bugs;
 ADRs updated and a 1.x roadmap sketched.
 
 ---

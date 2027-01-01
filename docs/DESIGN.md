@@ -106,9 +106,10 @@ Responsibilities (what Blood should not do):
   it with native components (list, detail, form, toast, actions).
 
 Modules (under `apps/macos/Sources/`): `App/`, `EngineClient/`, `Panel/`, `Hotkey/`, `Clipboard/`,
-`Settings/`, `Permissions/`, `Views/`; `Updater/` is added in Phase 6. The shell is a driving adapter
-outside the engine and is deliberately **not** fully hexagonal: protocol seams only where tests
-need them (ADR-0008).
+`Settings/`, `Permissions/`, `Views/`; `Updater/` is added in Phase 6 (own ad-hoc updater:
+Ed25519-signed release manifest, verified zip, atomic bundle replace, relaunch; no Sparkle). The
+shell is a driving adapter outside the engine and is deliberately **not** fully hexagonal: protocol
+seams only where tests need them (ADR-0008).
 
 Visual language, design tokens, panel anatomy, UI copy, and appearance preferences are defined
 separately in [UI_DESIGN.md](UI_DESIGN.md) ("pulse / stream"); it is the single source of truth for

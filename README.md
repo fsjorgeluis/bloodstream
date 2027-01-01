@@ -63,7 +63,7 @@ macOS while keeping its core logic testable and fast.
 | **3** | Lua extensions and an extension SDK |
 | **4** | Optional AI through user-provided providers |
 | **5** | File search and system integration |
-| **6** | 1.0 — polish, accessibility, signing, updates |
+| **6** | 1.0 — polish, accessibility, packaging, updates |
 
 Full detail: [docs/ROADMAP.md](docs/ROADMAP.md).
 

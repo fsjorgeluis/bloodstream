@@ -21,4 +21,5 @@ executable, and documented here as they are added.
   driver (`bench/v0_1_rpc_bench.swift` harness, product engine/app paths, raw JSONL under
   `.local/bench/`).
 
-Developer ID signing and notarization arrive in Phase 6.
+Developer ID signing and notarization are deferred (see ROADMAP V6.3, which adds the updater's
+release-manifest signing/verification scripts).

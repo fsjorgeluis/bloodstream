@@ -135,8 +135,8 @@ only when the slice's end-to-end human demo passes on `main`.
 | S-01 | Launch at login | P0 | 1 | Proposed | `SMAppService` / LaunchAgent |
 | S-02 | Settings window (hotkey, theme, engine, AI providers) | P0 | 1 | Proposed | Minimal in Phase 1, grows later |
 | S-03 | Permission onboarding (Accessibility, Full Disk Access) | P1 | 2–6 | Proposed | Ask only when a feature is used; graceful degradation; full onboarding flow in V6.1 |
-| S-04 | Updater (Sparkle) | P1 | 6 | Proposed | |
-| S-05 | Developer ID signing + notarization | P1 | 6 | Proposed | |
+| S-04 | Updater (own, ad-hoc) | P1 | 6 | Proposed | Swift shell `Updater/`: Ed25519-signed manifest from GitHub Releases (public key in the app), SHA-256 check, atomic bundle replace + relaunch; manual check by default, opt-in auto-check, user confirms download/install; no Sparkle (needs Developer ID) |
+| S-05 | Developer ID signing + notarization | P1 | post-1.0 | Proposed | Deferred: not required by the ad-hoc updater (S-04); revisit if first-install friction or TCC permission resets across updates justify it |
 | S-06 | Light/dark theme and transparency | P2 | 6 | Proposed | V1.1 ships automatic light/dark tokens, Indigo default accent, and Reduce Transparency/Motion adaptation; accent/appearance settings UI (`Indigo`/`Neutral`/`System`, `System`/`Light`/`Dark`) is planned for V1.3/V6.2 |
 | S-07 | System actions (sleep, lock, empty trash, restart…) | P2 | 2 | Proposed | |
 | S-08 | Window management (move, maximize, snapping) | P3 | post-1.0 | Proposed | Requires Accessibility permission |

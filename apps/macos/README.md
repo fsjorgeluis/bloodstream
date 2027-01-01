@@ -43,8 +43,8 @@ Build/run the product bundle from the repository root with `scripts/build_run.sh
 (`--no-open` builds and signs without launching). Tests cover `EngineClient` against fake
 transports and the app-only panel/session model; `PanelThemeTests` cover token resolution.
 
-`Updater/` is added in Phase 6 (Sparkle). `AI/` provider settings live under `Settings/` until the
-Phase 4 UI grows enough to split.
+`Updater/` is added in Phase 6 (own ad-hoc updater; see ROADMAP V6.3). `AI/` provider settings live
+under `Settings/` until the Phase 4 UI grows enough to split.
 
 ## Conventions
 
@@ -59,5 +59,5 @@ Phase 4 UI grows enough to split.
 - **No binaries over RPC.** Icons/images come from `NSWorkspace` or files referenced by path/hash.
 - **Testing:** `EngineClient` against a fake transport; clipboard filtering tests (ignored
   concealed/transient/auto-generated types); panel lifecycle and hotkey tests.
-- **Packaging:** development builds are ad-hoc signed; Developer ID signing and notarization are
-  Phase 6 work.
+- **Packaging:** builds are ad-hoc signed; Developer ID signing and notarization are deferred (see
+  ROADMAP V6.3).
