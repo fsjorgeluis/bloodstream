@@ -47,11 +47,15 @@ The focused search field SHALL accept Unicode text including composed accents, e
 - **THEN** the field inserts the pasted text and the query updates normally
 
 ### Requirement: Results list rendering and keyboard navigation
-The panel SHALL render up to 20 result rows. Each row MUST show its title and subtitle, with a visible selection highlight, and app rows MUST show the app icon. The user MUST be able to move the selection with the up and down arrow keys and invoke the selected row's default action with `Enter`, which opens or activates the selected application. Extension command rows, non-app indicators, extension views, toasts, and effects are not part of the product in this slice.
+The panel SHALL render up to 20 result rows. Each row MUST show its title and subtitle, with a visible selection highlight, and app rows MUST show the app icon upright in its natural orientation. The user MUST be able to move the selection with the up and down arrow keys and invoke the selected row's default action with `Enter`, which opens or activates the selected application. Extension command rows, non-app indicators, extension views, toasts, and effects are not part of the product in this slice.
 
 #### Scenario: Results are rendered
 - **WHEN** the query returns items
 - **THEN** each visible row shows its title, subtitle, and the app icon, and the first item is selected
+
+#### Scenario: App icon renders upright
+- **WHEN** a result row displays an application icon with asymmetric top and bottom halves
+- **THEN** the icon's top half appears above its bottom half, matching the icon's natural orientation
 
 #### Scenario: Moving the selection
 - **WHEN** results are visible and the user presses the down or up arrow key

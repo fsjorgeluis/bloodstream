@@ -245,7 +245,14 @@ final class ResultRowView: NSTableCellView {
             width: iconSize,
             height: iconSize
         )
-        icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+        icon.draw(
+            in: iconRect,
+            from: .zero,
+            operation: .sourceOver,
+            fraction: 1.0,
+            respectFlipped: true,
+            hints: nil
+        )
 
         let textX = iconRect.maxX + PanelMetrics.rowTextGap
         let maxWidth = max(
