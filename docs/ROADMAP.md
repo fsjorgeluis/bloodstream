@@ -188,9 +188,9 @@ launching apps after V1.1 and gains one capability per slice.
 `engine/` is the single hexagonal Blood package (`bloodstream_engine`, toolchain `0.0.26`,
 `2026.1231.0-beta.0`) with app-only `system.hello`/`system.ping`/`query`/`action.run`, product
 SQLite schema `1` (`meta` + `usage`, `0700`/`0600`, newer-schema rejection), and RPC contract
-fixtures; `blood check`/`blood test` passed 40/40. `apps/macos/` is the SwiftPM product shell with
+fixtures; `blood check`/`blood test` passed 43/43. `apps/macos/` is the SwiftPM product shell with
 engine supervision/restart, app-only panel, and the `docs/UI_DESIGN.md` "pulse / stream" token
-foundation; `swift build -c release`/`swift test` passed 20/20. `scripts/build_run.sh --no-open`
+foundation; `swift build -c release`/`swift test` passed 21/21. `scripts/build_run.sh --no-open`
 produced signed `dist/Bloodstream.app` (6012 KiB ≤ 20 MB with app icon, `codesign --verify --deep --strict`
 valid, `com.bloodstream.app`), `scripts/smoke_rpc.sh`, `scripts/verify_state.sh`, and
 `scripts/engine_contract_test.sh` passed. Release measurements: engine ready `36.75 ms`;

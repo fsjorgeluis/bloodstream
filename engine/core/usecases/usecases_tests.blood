@@ -91,6 +91,7 @@ priv fn entry(title: str, path: str) -> bloodstream_engine.core.domain.AppEntry 
         path: path.clone(),
         actions: ["open"],
         default_action: "open",
+        aliases: [],
     }
 }
 

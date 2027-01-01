@@ -49,6 +49,7 @@ final class EngineClient {
     private let stateQueue = DispatchQueue(label: "bloodstream.engine-client.state")
     private let callbackQueue: DispatchQueue
     private let restartDelays: [TimeInterval] = [0.25, 0.5, 1.0, 2.0]
+    private let handshakeTimeout: TimeInterval
 
     private var process: Process?
     private var stdoutPipe: Pipe?
@@ -62,6 +63,7 @@ final class EngineClient {
     private var stopping = true
     private var restartScheduled = false
     private var restartWorkItem: DispatchWorkItem?
+    private var handshakeWorkItem: DispatchWorkItem?
     private var backoffIndex = 0
     private var consecutiveFailures = 0
 
@@ -69,12 +71,14 @@ final class EngineClient {
         engineURL: URL = EngineClient.defaultEngineURL(),
         expectedProtocol: Int = EngineClient.defaultProtocol,
         shellVersion: String = EngineClient.defaultShellVersion,
-        callbackQueue: DispatchQueue = .main
+        callbackQueue: DispatchQueue = .main,
+        handshakeTimeout: TimeInterval = 3.0
     ) {
         self.engineURL = engineURL
         self.expectedProtocol = expectedProtocol
         self.shellVersion = shellVersion
         self.callbackQueue = callbackQueue
+        self.handshakeTimeout = handshakeTimeout
     }
 
     static func defaultEngineURL() -> URL {
@@ -203,6 +207,9 @@ final class EngineClient {
         // Writing to a pipe whose engine reader has closed must fail with EPIPE instead of
         // raising SIGPIPE and terminating the shell process.
         _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        var environment = ProcessInfo.processInfo.environment
+        environment["BLOODSTREAM_LOCALE"] = Locale.preferredLanguages.joined(separator: ",")
+        proc.environment = environment
         proc.standardInput = stdinPipe
         proc.standardOutput = outPipe
         proc.standardError = errPipe
@@ -251,6 +258,21 @@ final class EngineClient {
         enqueue(method: "system.hello", params: ["protocol": expectedProtocol, "shellVersion": shellVersion]) { [weak self] result in
             self?.handleHelloResult(result, generation: generation)
         }
+        let timeoutItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            guard generation == self.processGeneration, !self.stopping, !self.isReady, self.process != nil else {
+                return
+            }
+            self.handshakeWorkItem = nil
+            self.handleStartupFailure(.handshakeFailed("system.hello timed out"), generation: generation)
+        }
+        handshakeWorkItem = timeoutItem
+        stateQueue.asyncAfter(deadline: .now() + handshakeTimeout, execute: timeoutItem)
+    }
+
+    private func cancelHandshakeTimeout() {
+        handshakeWorkItem?.cancel()
+        handshakeWorkItem = nil
     }
 
     private func enqueue(
@@ -294,6 +316,7 @@ final class EngineClient {
 
     private func handleHelloResult(_ result: Result<Any, EngineError>, generation: Int) {
         guard generation == processGeneration, !stopping, process != nil else { return }
+        cancelHandshakeTimeout()
         switch result {
         case .failure(let error):
             handleStartupFailure(error, generation: generation)
@@ -362,6 +385,7 @@ final class EngineClient {
     }
 
     private func clearProcess(terminate: Bool) {
+        cancelHandshakeTimeout()
         if let proc = process {
             proc.terminationHandler = nil
             if proc.isRunning {

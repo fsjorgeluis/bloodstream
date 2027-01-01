@@ -40,8 +40,9 @@ fn run() -> u8
         }
     }
     let roots = bloodstream_engine.adapters.outbound.index.default_roots()
+    let languages = bloodstream_engine.adapters.outbound.index.default_languages()
     provide {
-        bloodstream_engine.adapters.outbound.index.IndexedCatalog(roots),
+        bloodstream_engine.adapters.outbound.index.IndexedCatalog(roots, languages),
         bloodstream_engine.adapters.outbound.search.FuzzyRanker,
         bloodstream_engine.adapters.outbound.sqlite.SqliteUsageStore(data_dir),
     } {

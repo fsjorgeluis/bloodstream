@@ -9,6 +9,7 @@ priv fn entry(title: str, subtitle: str, path: str) -> bloodstream_engine.core.d
         path: path.clone(),
         actions: ["open"],
         default_action: "open",
+        aliases: [],
     }
 }
 
@@ -187,6 +188,43 @@ test "contract action.run success unknown action missing app and storage failure
             "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"action.run\",\"params\":{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"action\":\"open\"}}",
             "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}"
         )
+    }
+}
+
+test "contract query matches localized app aliases" {
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calculator.app",
+            kind: "app",
+            title: "Calculator",
+            subtitle: "Applications",
+            path: "/System/Applications/Calculator.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calculadora"],
+        },
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calendar.app",
+            kind: "app",
+            title: "Calendar",
+            subtitle: "Applications",
+            path: "/System/Applications/Calendar.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calendario"],
+        },
+    ]
+    provide {
+        ContractCatalog(entries, true),
+        bloodstream_engine.adapters.outbound.search.FuzzyRanker,
+        ContractUsageStore,
+    } {
+        let calculator = call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"query\",\"params\":{\"text\":\"calculadora\"}}")
+        assert calculator.contains("\"title\":\"Calculator\"")
+        assert !calculator.contains("\"title\":\"Calendar\"")
+        let calendar = call("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"query\",\"params\":{\"text\":\"calendario\"}}")
+        assert calendar.contains("\"title\":\"Calendar\"")
+        assert !calendar.contains("\"title\":\"Calculator\"")
     }
 }
 

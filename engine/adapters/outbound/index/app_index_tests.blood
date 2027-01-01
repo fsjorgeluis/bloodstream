@@ -80,3 +80,17 @@ test "scan ignores missing roots without failing" {
         assert entries.is_empty()
     }
 }
+
+test "localized alias resolves system app display name" {
+    provide { std.sys.Host } {
+        let calc = "/System/Applications/Calculator.app"
+        if std.sys.Fs.exists(calc)? {
+            let languages: Vec<str> = ["es_VE", "es", "en"]
+            let aliases = localized_aliases(calc.clone(), "Calculator".clone(), languages)
+            assert aliases.contains("Calculadora")
+            let zh: Vec<str> = ["zh_Hans_CN", "zh_CN", "zh", "en"]
+            let zh_aliases = localized_aliases(calc.clone(), "Calculator".clone(), zh)
+            assert zh_aliases.contains("计算器")
+        }
+    }
+}

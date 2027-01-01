@@ -294,6 +294,29 @@ final class EngineClientTests: XCTestCase {
         client.stop()
     }
 
+    func testHandshakeTimeoutFailsAndSchedulesRestart() throws {
+        let script = try makeScript("""
+        #!/usr/bin/env python3
+        import sys
+        for line in sys.stdin:
+            pass
+        """)
+        let client = EngineClient(engineURL: script, handshakeTimeout: 0.2)
+        let failureExpectation = expectation(description: "handshake timeout")
+        var errors: [EngineError] = []
+        client.onReady = { XCTFail("must not become ready without a hello response") }
+        client.onFailure = { error, _ in
+            if errors.isEmpty {
+                errors.append(error)
+                failureExpectation.fulfill()
+            }
+        }
+        client.start()
+        wait(for: [failureExpectation], timeout: 3)
+        XCTAssertEqual(errors.first, .handshakeFailed("system.hello timed out"))
+        client.stop()
+    }
+
     func testRepeatedLaunchFailuresUseBackoff() throws {
         let script = try makeScript("""
         #!/usr/bin/env python3

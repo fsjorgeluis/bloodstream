@@ -9,6 +9,7 @@ priv fn entry(title: str, subtitle: str, path: str) -> bloodstream_engine.core.d
         path: path.clone(),
         actions: ["open"],
         default_action: "open",
+        aliases: [],
     }
 }
 

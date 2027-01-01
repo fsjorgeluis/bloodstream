@@ -15,16 +15,87 @@ pub fn scan_default() -> Vec<bloodstream_engine.core.domain.AppEntry> needs { st
     scan(default_roots())
 }
 
-pub fn scan(roots: [str]) -> Vec<bloodstream_engine.core.domain.AppEntry> needs { std.sys.Fs } {
+pub fn default_languages() -> Vec<str> needs { std.sys.Env } {
+    locale_candidates()
+}
+
+pub fn scan(roots: [str]) -> Vec<bloodstream_engine.core.domain.AppEntry> needs { std.sys.Env, std.sys.Fs } {
+    let languages = locale_candidates()
+    scan_with_languages(roots, languages)
+}
+
+pub fn scan_with_languages(roots: [str], languages: Vec<str>) -> Vec<bloodstream_engine.core.domain.AppEntry> needs { std.sys.Fs } {
     let seen: Set<str> = Set.new()
     let entries: Vec<bloodstream_engine.core.domain.AppEntry> = []
     for root in roots {
-        scan_dir(root, mut seen, mut entries)
+        scan_dir(root, mut seen, mut entries, languages)
     }
     entries
 }
 
-priv fn scan_dir(dir: str, mut seen: Set<str>, mut out: Vec<bloodstream_engine.core.domain.AppEntry>) needs { std.sys.Fs } {
+priv fn add_language_candidate(mut list: Vec<str>, value: str) {
+    if value.is_empty() {
+        return
+    }
+    let lower = std.text.lower(value.clone())
+    for existing in list {
+        if std.text.lower(existing.clone()) == lower {
+            return
+        }
+    }
+    list.push(value.clone())
+}
+
+priv fn locale_candidates() -> Vec<str> needs { std.sys.Env } {
+    let raw = match std.sys.Env.var("BLOODSTREAM_LOCALE") {
+        .Some(value) if !value.is_empty() => value,
+        _ => match std.sys.Env.var("LC_ALL") {
+            .Some(value) if !value.is_empty() => value,
+            _ => match std.sys.Env.var("LC_MESSAGES") {
+                .Some(value) if !value.is_empty() => value,
+                _ => match std.sys.Env.var("LANG") {
+                    .Some(value) if !value.is_empty() => value,
+                    _ => "en".clone(),
+                },
+            },
+        },
+    }
+    let comma_parts = std.text.split(raw.clone(), ",")
+    let comma = if comma_parts.len() > 0u64 { comma_parts[0].clone() } else { raw.clone() }
+    let dot_parts = std.text.split(comma.clone(), ".")
+    let dot = if dot_parts.len() > 0u64 { dot_parts[0].clone() } else { comma.clone() }
+    let at_parts = std.text.split(dot.clone(), "@")
+    let selected = if at_parts.len() > 0u64 { at_parts[0].clone() } else { dot.clone() }
+    let normalized = selected.replace("-", "_")
+    let candidates: Vec<str> = []
+    add_language_candidate(mut candidates, normalized.clone())
+    let lower = std.text.lower(normalized.clone())
+    if lower.starts_with("zh") {
+        if lower.contains("hans") || lower.contains("cn") || lower.contains("sg") {
+            add_language_candidate(mut candidates, "zh_CN".clone())
+            add_language_candidate(mut candidates, "zh_SG".clone())
+        }
+        if lower.contains("hant") || lower.contains("tw") || lower.contains("hk") || lower.contains("mo") {
+            add_language_candidate(mut candidates, "zh_TW".clone())
+            add_language_candidate(mut candidates, "zh_HK".clone())
+            add_language_candidate(mut candidates, "zh_MO".clone())
+        }
+        add_language_candidate(mut candidates, "zh".clone())
+    }
+    let parts = std.text.split(normalized, "_")
+    if parts.len() > 0u64 {
+        add_language_candidate(mut candidates, parts[0].clone())
+    }
+    add_language_candidate(mut candidates, "en".clone())
+    candidates
+}
+
+priv fn scan_dir(
+    dir: str,
+    mut seen: Set<str>,
+    mut out: Vec<bloodstream_engine.core.domain.AppEntry>,
+    languages: Vec<str>,
+) needs { std.sys.Fs } {
     let items = try { std.sys.Fs.list(dir)? } catch { e => { let _ = e; return } }
     for item in items {
         if item.hidden || item.name.starts_with(".") {
@@ -35,9 +106,9 @@ priv fn scan_dir(dir: str, mut seen: Set<str>, mut out: Vec<bloodstream_engine.c
         }
         let child = std.path.join(dir, item.name)
         if item.name.ends_with(".app") {
-            add_bundle(child, dir, item.name, mut seen, mut out)
+            add_bundle(child, dir, item.name, mut seen, mut out, languages)
         } else {
-            scan_dir(child, mut seen, mut out)
+            scan_dir(child, mut seen, mut out, languages)
         }
     }
 }
@@ -48,6 +119,7 @@ priv fn add_bundle(
     file_name: str,
     mut seen: Set<str>,
     mut out: Vec<bloodstream_engine.core.domain.AppEntry>,
+    languages: Vec<str>,
 ) needs { std.sys.Fs } {
     let canonical = try { std.sys.Fs.resolve(path)? } catch { e => { let _ = e; path.clone() } }
     if seen.contains(canonical) {
@@ -63,6 +135,7 @@ priv fn add_bundle(
     if std.path.file_name_view(parent_dir) is .Some(name) {
         subtitle = name.to_owned()
     }
+    let aliases = localized_aliases(canonical.clone(), title.clone(), languages)
     out.push(bloodstream_engine.core.domain.AppEntry {
         id: "app:${canonical}",
         kind: "app",
@@ -71,7 +144,229 @@ priv fn add_bundle(
         path: canonical,
         actions: ["open"],
         default_action: "open",
+        aliases,
     })
+}
+
+priv fn localized_aliases(app_path: str, title: str, languages: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let aliases: Vec<str> = []
+    let contents = std.path.join(app_path, "Contents")
+    let resources = std.path.join(contents, "Resources")
+    let loctable = std.path.join(resources, "InfoPlist.loctable")
+    if localized_name_from_loctable(loctable, languages) is .Some(name) {
+        if name != title {
+            aliases.push(name)
+        }
+    }
+    aliases
+}
+
+priv fn localized_name_from_loctable(path: str, languages: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read(path)? } catch { e => { let _ = e; return .None } }
+    localized_name_from_plist_bytes(data, languages)
+}
+
+priv fn plist_u64(data: [u8], at: u64, width: u64) -> u64 {
+    let value = 0u64
+    let i = 0u64
+    while i < width {
+        value = (value << 8u64) | data[at + i].to_u64()
+        i += 1u64
+    }
+    value
+}
+
+priv fn plist_object_offset(
+    data: [u8],
+    index: u64,
+    offset_int_size: u64,
+    num_objects: u64,
+    offset_table: u64,
+) -> Option<u64> {
+    if index >= num_objects {
+        return .None
+    }
+    let at = offset_table + index * offset_int_size
+    if at + offset_int_size > data.len() {
+        return .None
+    }
+    let off = plist_u64(data, at, offset_int_size)
+    if off >= data.len() {
+        return .None
+    }
+    .Some(off)
+}
+
+priv fn plist_length(data: [u8], off: u64, info: u64) -> Option<(u64, u64)> {
+    if info != 15u64 {
+        return .Some((info, off + 1u64))
+    }
+    if off + 2u64 > data.len() {
+        return .None
+    }
+    let marker = data[off + 1u64].to_u64()
+    if (marker >> 4u64) != 1u64 {
+        return .None
+    }
+    let size_bits = marker & 0x0Fu64
+    let width = if size_bits == 0u64 {
+        1u64
+    } else if size_bits == 1u64 {
+        2u64
+    } else if size_bits == 2u64 {
+        4u64
+    } else if size_bits == 3u64 {
+        8u64
+    } else {
+        return .None
+    }
+    if off + 2u64 + width > data.len() {
+        return .None
+    }
+    let count = plist_u64(data, off + 2u64, width)
+    .Some((count, off + 2u64 + width))
+}
+
+priv fn plist_string(data: [u8], off: u64) -> Option<str> {
+    if off >= data.len() {
+        return .None
+    }
+    let marker = data[off].to_u64()
+    let kind = marker >> 4u64
+    let info = marker & 0x0Fu64
+    let length_info = match plist_length(data, off, info) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    let count = length_info.0
+    let start = length_info.1
+    if kind == 5u64 || kind == 7u64 {
+        if start + count > data.len() {
+            return .None
+        }
+        let text = try { std.text.from_utf8_slice(data[start..start + count])? } catch { e => { let _ = e; return .None } }
+        return .Some(text)
+    }
+    if kind == 6u64 {
+        if start + count * 2u64 > data.len() {
+            return .None
+        }
+        let out = std.text.with_capacity(count)
+        let i = 0u64
+        while i < count {
+            let unit_at = start + i * 2u64
+            let first = std.bytes.load_u16_be(data, unit_at)
+            if first >= 0xD800u16 && first <= 0xDBFFu16 && i + 1u64 < count {
+                let second = std.bytes.load_u16_be(data, unit_at + 2u64)
+                if second >= 0xDC00u16 && second <= 0xDFFFu16 {
+                    let high = (first - 0xD800u16).to_u32()
+                    let low = (second - 0xDC00u16).to_u32()
+                    let cp = 0x10000u32 + (high << 10u32) + low
+                    std.text.push_scalar(mut out, cp)
+                    i += 2u64
+                    continue
+                }
+            }
+            std.text.push_scalar(mut out, first.to_u32())
+            i += 1u64
+        }
+        return .Some(out)
+    }
+    .None
+}
+
+priv fn plist_dict_value_offset(
+    data: [u8],
+    dict_off: u64,
+    key: str,
+    offset_int_size: u64,
+    ref_size: u64,
+    num_objects: u64,
+    offset_table: u64,
+) -> Option<u64> {
+    if dict_off >= data.len() {
+        return .None
+    }
+    let marker = data[dict_off].to_u64()
+    if (marker >> 4u64) != 13u64 {
+        return .None
+    }
+    let info = marker & 0x0Fu64
+    let length_info = match plist_length(data, dict_off, info) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    let count = length_info.0
+    let start = length_info.1
+    let values_start = start + count * ref_size
+    if values_start + count * ref_size > data.len() {
+        return .None
+    }
+    let wanted = std.text.lower(key.clone())
+    let i = 0u64
+    while i < count {
+        let key_ref = plist_u64(data, start + i * ref_size, ref_size)
+        let key_off = match plist_object_offset(data, key_ref, offset_int_size, num_objects, offset_table) {
+            .Some(value) => value,
+            .None => {
+                i += 1u64
+                continue
+            },
+        }
+        let key_text = match plist_string(data, key_off) {
+            .Some(value) => value,
+            .None => {
+                i += 1u64
+                continue
+            },
+        }
+        if std.text.lower(key_text) == wanted {
+            let value_ref = plist_u64(data, values_start + i * ref_size, ref_size)
+            return plist_object_offset(data, value_ref, offset_int_size, num_objects, offset_table)
+        }
+        i += 1u64
+    }
+    .None
+}
+
+priv fn localized_name_from_plist_bytes(data: [u8], languages: Vec<str>) -> Option<str> {
+    if data.len() < 40u64 {
+        return .None
+    }
+    if !std.bytes.starts_with(data, b"bplist00") {
+        return .None
+    }
+    let trailer = data.len() - 32u64
+    let offset_int_size = data[trailer + 6u64].to_u64()
+    let ref_size = data[trailer + 7u64].to_u64()
+    if offset_int_size == 0u64 || offset_int_size > 8u64 || ref_size == 0u64 || ref_size > 8u64 {
+        return .None
+    }
+    let num_objects = std.bytes.load_u64_be(data, trailer + 8u64)
+    let top_ref = std.bytes.load_u64_be(data, trailer + 16u64)
+    let offset_table = std.bytes.load_u64_be(data, trailer + 24u64)
+    let top_off = match plist_object_offset(data, top_ref, offset_int_size, num_objects, offset_table) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    let i = 0u64
+    while i < languages.len() {
+        let candidate = languages[i].clone()
+        if plist_dict_value_offset(data, top_off, candidate, offset_int_size, ref_size, num_objects, offset_table) is .Some(language_off) {
+            if plist_dict_value_offset(data, language_off, "CFBundleDisplayName".clone(), offset_int_size, ref_size, num_objects, offset_table) is .Some(name_off) {
+                if plist_string(data, name_off) is .Some(name) {
+                    return .Some(name)
+                }
+            }
+            if plist_dict_value_offset(data, language_off, "CFBundleName".clone(), offset_int_size, ref_size, num_objects, offset_table) is .Some(name_off) {
+                if plist_string(data, name_off) is .Some(name) {
+                    return .Some(name)
+                }
+            }
+        }
+        i += 1u64
+    }
+    .None
 }
 
 struct CatalogState {
@@ -81,14 +376,14 @@ struct CatalogState {
 
 /// Composition root adapter for the app catalog: scans the default roots once on first use and
 /// keeps the immutable result for the engine lifetime.
-pub layer IndexedCatalog(roots: Vec<str>): bloodstream_engine.core.ports.AppCatalog needs { std.sys.Fs } {
+pub layer IndexedCatalog(roots: Vec<str>, languages: Vec<str>): bloodstream_engine.core.ports.AppCatalog needs { std.sys.Fs } {
     let state: std.sync.Shared<std.sync.Mutex<CatalogState>> =
         std.sync.Shared.new_mutex(CatalogState {})
 
     fn entries() -> Vec<bloodstream_engine.core.domain.AppEntry> {
         std.sync.Shared.with_mutex<CatalogState, Vec<bloodstream_engine.core.domain.AppEntry>>(state, |mut current: CatalogState| -> Vec<bloodstream_engine.core.domain.AppEntry> {
             if !current.loaded {
-                current.entries = scan(roots)
+                current.entries = scan_with_languages(roots, languages)
                 current.loaded = true
             }
             let out: Vec<bloodstream_engine.core.domain.AppEntry> = Vec.with_capacity(current.entries.len())
@@ -102,7 +397,7 @@ pub layer IndexedCatalog(roots: Vec<str>): bloodstream_engine.core.ports.AppCata
     fn lookup(id: str) -> Option<bloodstream_engine.core.domain.AppEntry> {
         std.sync.Shared.with_mutex<CatalogState, Option<bloodstream_engine.core.domain.AppEntry>>(state, |mut current: CatalogState| -> Option<bloodstream_engine.core.domain.AppEntry> {
             if !current.loaded {
-                current.entries = scan(roots)
+                current.entries = scan_with_languages(roots, languages)
                 current.loaded = true
             }
             for entry in current.entries {

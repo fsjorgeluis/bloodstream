@@ -9,6 +9,7 @@ priv fn entry(title: str, path: str) -> bloodstream_engine.core.domain.AppEntry 
         path: path.clone(),
         actions: ["open"],
         default_action: "open",
+        aliases: [],
     }
 }
 
@@ -75,6 +76,37 @@ test "fuzzy ranker suppresses weak subsequence noise" {
         entry("Navicat Premium Lite", "/Applications/Navicat Premium Lite.app"),
     ])
     assert cam.is_empty()
+}
+
+test "fuzzy ranker matches localized aliases" {
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calculator.app",
+            kind: "app",
+            title: "Calculator",
+            subtitle: "Applications",
+            path: "/System/Applications/Calculator.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calculadora"],
+        },
+        bloodstream_engine.core.domain.AppEntry {
+            id: "app:/System/Applications/Calendar.app",
+            kind: "app",
+            title: "Calendar",
+            subtitle: "Applications",
+            path: "/System/Applications/Calendar.app",
+            actions: ["open"],
+            default_action: "open",
+            aliases: ["Calendario"],
+        },
+    ]
+    let localized = score_entries("calculadora", entries)
+    assert localized.len() == 1
+    assert localized[0].entry.title == "Calculator"
+    let english = score_entries("calendar", entries)
+    assert english.len() == 1
+    assert english[0].entry.title == "Calendar"
 }
 
 test "fuzzy ranker handles accents and emoji without failing" {

@@ -9,6 +9,7 @@ priv fn entry(title: str, path: str) -> AppEntry {
         path: path.clone(),
         actions: ["open"],
         default_action: "open",
+        aliases: [],
     }
 }
 
@@ -70,6 +71,7 @@ test "query policy preserves result metadata" {
             path: "/System/Applications/Utilities/Terminal.app",
             actions: ["open"],
             default_action: "open",
+            aliases: [],
         },
         score: 42,
     }]

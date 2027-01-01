@@ -10,8 +10,23 @@ pub fn score_entries(query: str, entries: Vec<bloodstream_engine.core.domain.App
     let needle = std.bytes.of_str(trimmed)
     let scored: Vec<bloodstream_engine.core.domain.ScoredApp> = []
     for entry in entries {
+        let matched = entry.clone()
+        let best = 0i64
+        let found = false
         if matcher.score_only(needle, entry.title) is .Some(score) {
-            scored.push(bloodstream_engine.core.domain.ScoredApp { entry: entry.clone(), score })
+            best = score
+            found = true
+        }
+        for alias in entry.aliases {
+            if matcher.score_only(needle, alias) is .Some(score) {
+                if !found || score > best {
+                    best = score
+                    found = true
+                }
+            }
+        }
+        if found {
+            scored.push(bloodstream_engine.core.domain.ScoredApp { entry: matched, score: best })
         }
     }
     if scored.is_empty() {

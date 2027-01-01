@@ -42,6 +42,12 @@ pub fn inspect_schema_version(data_dir: str) -> Option<i64> needs { std.sys.Fs }
 }
 
 pub fn initialize(data_dir: str) needs { std.sys.Fs } fails { bloodstream_engine.core.domain.StoreError } {
+    // Reject a newer schema before touching directory/file permissions or creating anything.
+    if inspect_schema_version(data_dir) is .Some(existing) {
+        if existing > SCHEMA_VERSION {
+            fail bloodstream_engine.core.domain.StoreError {}
+        }
+    }
     ensure_data_dir(data_dir)?
     let path = db_path(data_dir)
     ensure_db_file(path)?

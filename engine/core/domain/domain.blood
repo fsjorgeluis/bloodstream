@@ -9,6 +9,7 @@ pub struct AppEntry {
     pub path: str,
     pub actions: Vec<str>,
     pub default_action: str,
+    pub aliases: Vec<str>,
 }
 
 pub struct ScoredApp {

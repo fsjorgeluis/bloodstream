@@ -81,7 +81,7 @@ test "sqlite initialize rejects a newer schema without modifying the database" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
         let done = std.test.with_temp_dir("bs-sqlite-newer", |root: str| -> bool {
             let data_dir = std.path.join(root, "data")
-            std.sys.Fs.create_dir_mode(data_dir, 0o700)?
+            std.sys.Fs.create_dir_mode(data_dir, 0o755)?
             let path = db_path(data_dir)
             let db = bsqlite.Database.open_rw(path)?
             let created = try {
@@ -92,6 +92,9 @@ test "sqlite initialize rejects a newer schema without modifying the database" {
             }
             bsqlite.Database.close(move db)
             assert created
+            let raw_fd = std.sys.Fs.open(path, .ReadWrite)?
+            defer std.sys.Fs.close_quiet(move raw_fd)
+            std.sys.set_file_mode(raw_fd, 0o644)?
 
             assert inspect_schema_version(data_dir) == .Some(2)
             let rejected = try {
@@ -101,6 +104,10 @@ test "sqlite initialize rejects a newer schema without modifying the database" {
                 _ => true
             }
             assert rejected
+            let dir_stat_after = std.sys.Fs.stat(data_dir)?
+            assert (dir_stat_after.mode & 0o777u16) == 0o755u16
+            let file_stat_after = std.sys.Fs.stat(path)?
+            assert (file_stat_after.mode & 0o777u16) == 0o644u16
             let check = bsqlite.Database.open(path)?
             defer bsqlite.Database.close(move check)
             let meta = check.query("SELECT value FROM meta WHERE key = 'schema_version'")?
