@@ -46,6 +46,34 @@ priv fn add_language_candidate(mut list: Vec<str>, value: str) {
     list.push(value.clone())
 }
 
+priv fn is_ascii_letters(value: str) -> bool {
+    if value.is_empty() {
+        return false
+    }
+    let i = 0u64
+    while i < value.len() {
+        if !std.text.is_ascii_alpha(std.text.byte(value.clone(), i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+priv fn is_ascii_digits(value: str) -> bool {
+    if value.is_empty() {
+        return false
+    }
+    let i = 0u64
+    while i < value.len() {
+        if !std.text.is_ascii_digit(std.text.byte(value.clone(), i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
 priv fn append_locale_candidates(mut candidates: Vec<str>, raw: str) {
     let dot_parts = std.text.split(raw.clone(), ".")
     let dot = if dot_parts.len() > 0u64 { dot_parts[0].clone() } else { raw.clone() }
@@ -55,24 +83,57 @@ priv fn append_locale_candidates(mut candidates: Vec<str>, raw: str) {
         return
     }
     let normalized = selected.replace("-", "_")
-    add_language_candidate(mut candidates, normalized.clone())
-    let lower = std.text.lower(normalized.clone())
-    if lower.starts_with("zh") {
-        if lower.contains("hans") || lower.contains("cn") || lower.contains("sg") {
-            add_language_candidate(mut candidates, "zh_CN".clone())
-            add_language_candidate(mut candidates, "zh_SG".clone())
-        }
-        if lower.contains("hant") || lower.contains("tw") || lower.contains("hk") || lower.contains("mo") {
-            add_language_candidate(mut candidates, "zh_TW".clone())
-            add_language_candidate(mut candidates, "zh_HK".clone())
-            add_language_candidate(mut candidates, "zh_MO".clone())
-        }
-        add_language_candidate(mut candidates, "zh".clone())
+    let parts = std.text.split(normalized.clone(), "_")
+    if parts.len() == 0u64 {
+        return
     }
-    let parts = std.text.split(normalized, "_")
-    if parts.len() > 0u64 {
-        add_language_candidate(mut candidates, parts[0].clone())
+    let base = parts[0].clone()
+    if base.is_empty() {
+        return
     }
+    add_language_candidate(mut candidates, normalized)
+    let script = "".clone()
+    let region_tag = "".clone()
+    let i = 1u64
+    while i < parts.len() {
+        let part = parts[i].clone()
+        if part.len() == 4u64 && is_ascii_letters(part.clone()) {
+            script = part
+        } else if (part.len() == 2u64 && is_ascii_letters(part.clone())) || (part.len() == 3u64 && is_ascii_digits(part)) {
+            if region_tag.is_empty() {
+                region_tag = part
+            }
+        }
+        i += 1u64
+    }
+    if !script.is_empty() {
+        add_language_candidate(mut candidates, "${base}_${script}".clone())
+        if !region_tag.is_empty() {
+            add_language_candidate(mut candidates, "${base}_${region_tag}".clone())
+        }
+        let script_lower = std.text.lower(script)
+        if script_lower == "hans" {
+            add_language_candidate(mut candidates, "${base}_CN".clone())
+            add_language_candidate(mut candidates, "${base}_SG".clone())
+        } else if script_lower == "hant" {
+            add_language_candidate(mut candidates, "${base}_TW".clone())
+            add_language_candidate(mut candidates, "${base}_HK".clone())
+            add_language_candidate(mut candidates, "${base}_MO".clone())
+        }
+    } else if !region_tag.is_empty() {
+        add_language_candidate(mut candidates, "${base}_${region_tag}".clone())
+    }
+    add_language_candidate(mut candidates, base)
+}
+
+pub fn languages_for_locale(raw: str) -> Vec<str> {
+    let candidates: Vec<str> = []
+    let entries = std.text.split(raw, ",")
+    for entry in entries {
+        append_locale_candidates(mut candidates, entry.clone())
+    }
+    add_language_candidate(mut candidates, "en".clone())
+    candidates
 }
 
 priv fn locale_candidates() -> Vec<str> needs { std.sys.Env } {
@@ -89,13 +150,7 @@ priv fn locale_candidates() -> Vec<str> needs { std.sys.Env } {
             },
         },
     }
-    let candidates: Vec<str> = []
-    let entries = std.text.split(raw, ",")
-    for entry in entries {
-        append_locale_candidates(mut candidates, entry.clone())
-    }
-    add_language_candidate(mut candidates, "en".clone())
-    candidates
+    languages_for_locale(raw)
 }
 
 priv fn scan_dir(
@@ -109,10 +164,18 @@ priv fn scan_dir(
         if item.hidden || item.name.starts_with(".") {
             continue
         }
+        let child = std.path.join(dir, item.name)
+        if item.kind == .Symlink {
+            // Index symlinked app bundles (e.g. /Applications/Safari.app) via canonical dedupe,
+            // but never recurse into symlinked directories.
+            if item.name.ends_with(".app") {
+                add_bundle(child, dir, item.name, mut seen, mut out, languages)
+            }
+            continue
+        }
         if item.kind != .Dir {
             continue
         }
-        let child = std.path.join(dir, item.name)
         if item.name.ends_with(".app") {
             add_bundle(child, dir, item.name, mut seen, mut out, languages)
         } else {
@@ -228,6 +291,12 @@ priv fn localized_name_from_strings_file(path: str) -> Option<str> needs { std.s
         .Some(value) => value,
         .None => return .None,
     }
+    let trimmed = std.text.trim(text.clone())
+    if trimmed.starts_with("<?xml") || trimmed.starts_with("<plist") || trimmed.starts_with("<dict") {
+        if localized_name_from_xml_text(text.clone()) is .Some(name) {
+            return .Some(name)
+        }
+    }
     localized_name_from_strings_text(text)
 }
 
@@ -325,6 +394,10 @@ priv fn localized_name_from_info_plist(path: str) -> Option<str> needs { std.sys
         return plist_top_display_name(data)
     }
     let text = try { std.text.from_utf8_slice(data)? } catch { e => { let _ = e; return .None } }
+    localized_name_from_xml_text(text)
+}
+
+priv fn localized_name_from_xml_text(text: str) -> Option<str> {
     if xml_value_for_key(text.clone(), "CFBundleDisplayName".clone()) is .Some(name) {
         return .Some(name)
     }
