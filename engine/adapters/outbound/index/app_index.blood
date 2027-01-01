@@ -305,6 +305,10 @@ priv fn localized_name_from_strings_file(path: str) -> Option<str> needs { std.s
 }
 
 priv fn decode_strings_text(data: [u8]) -> Option<str> {
+    if data.len() >= 3u64 && data[0u8] == 0xEFu8 && data[1u8] == 0xBBu8 && data[2u8] == 0xBFu8 {
+        let text = try { std.text.from_utf8_slice(data[3u64..data.len()])? } catch { e => { let _ = e; return .None } }
+        return .Some(text)
+    }
     if data.len() >= 2u64 && data[0u8] == 0xFEu8 && data[1u8] == 0xFFu8 {
         return decode_utf16(data, 2u64, true)
     }
@@ -378,6 +382,89 @@ priv fn localized_name_from_strings_text(text: str) -> Option<str> {
     .None
 }
 
+priv fn parse_hex4(bytes: [u8], at: u64) -> Option<u32> {
+    if at + 4u64 > bytes.len() {
+        return .None
+    }
+    let value = 0u32
+    let i = 0u64
+    while i < 4u64 {
+        let b = bytes[at + i]
+        let digit: u32 = if b >= 48u8 && b <= 57u8 {
+            (b - 48u8).to_u32()
+        } else if b >= 65u8 && b <= 70u8 {
+            (b - 55u8).to_u32()
+        } else if b >= 97u8 && b <= 102u8 {
+            (b - 87u8).to_u32()
+        } else {
+            return .None
+        }
+        value = (value << 4u32) | digit
+        i += 1u64
+    }
+    .Some(value)
+}
+
+priv fn unescape_strings(value: str) -> str {
+    let bytes = std.bytes.of_str(value.clone())
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < bytes.len() {
+        let b = bytes[i]
+        if b == 92u8 && i + 1u64 < bytes.len() {
+            let next = bytes[i + 1u64]
+            if next == 85u8 || next == 117u8 {
+                if i + 6u64 <= bytes.len() {
+                    if parse_hex4(bytes, i + 2u64) is .Some(cp1) {
+                        if cp1 >= 0xD800u32 && cp1 <= 0xDBFFu32 && i + 12u64 <= bytes.len() && bytes[i + 6u64] == 92u8 && (bytes[i + 7u64] == 85u8 || bytes[i + 7u64] == 117u8) {
+                            if parse_hex4(bytes, i + 8u64) is .Some(cp2) {
+                                if cp2 >= 0xDC00u32 && cp2 <= 0xDFFFu32 {
+                                    let combined = 0x10000u32 + ((cp1 - 0xD800u32) << 10u32) + (cp2 - 0xDC00u32)
+                                    out.push_scalar(combined)
+                                    i += 12u64
+                                    continue
+                                }
+                            }
+                        }
+                        out.push_scalar(cp1)
+                        i += 6u64
+                        continue
+                    }
+                }
+            }
+            if next == 34u8 {
+                out.push_byte(34u8)
+                i += 2u64
+                continue
+            }
+            if next == 92u8 {
+                out.push_byte(92u8)
+                i += 2u64
+                continue
+            }
+            if next == 110u8 {
+                out.push_byte(10u8)
+                i += 2u64
+                continue
+            }
+            if next == 116u8 {
+                out.push_byte(9u8)
+                i += 2u64
+                continue
+            }
+            if next == 114u8 {
+                out.push_byte(13u8)
+                i += 2u64
+                continue
+            }
+        }
+        out.push_byte(b)
+        i += 1u64
+    }
+    let decoded = try { out.into_str()? } catch { e => { let _ = e; return value.clone() } }
+    decoded
+}
+
 priv fn strip_strings_quotes(value: str) -> str {
     let trimmed = std.text.trim(value.clone())
     let without_semicolon = if trimmed.ends_with(";") && trimmed.len() > 0u64 {
@@ -387,9 +474,9 @@ priv fn strip_strings_quotes(value: str) -> str {
     }
     let t = std.text.trim(without_semicolon)
     if t.len() >= 2u64 && t.starts_with("\"") && t.ends_with("\"") {
-        return t[1u64..t.len() - 1u64].clone()
+        return unescape_strings(t[1u64..t.len() - 1u64].clone())
     }
-    t.clone()
+    unescape_strings(t.clone())
 }
 
 priv fn localized_name_from_info_plist(path: str) -> Option<str> needs { std.sys.Fs } {

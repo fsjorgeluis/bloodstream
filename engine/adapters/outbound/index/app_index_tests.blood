@@ -197,6 +197,36 @@ test "malformed loctable returns no aliases without trapping" {
     assert localized_name_from_plist_bytes(malformed.into_vec(), languages) is .None
 }
 
+test "strings parser strips UTF-8 BOM and decodes standard escapes" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-loc-escapes", |root: str| -> bool {
+            let escape_app = std.path.join(root, "Escape.app")
+            let es_dir = std.path.join(std.path.join(std.path.join(escape_app.clone(), "Contents"), "Resources"), "es.lproj")
+            std.sys.Fs.make_dir_all(es_dir.clone())?
+            let escape_strings = "\"CFBundleDisplayName\" = \"Caf\\U00e9\";\n"
+            std.sys.Fs.write(std.path.join(es_dir, "InfoPlist.strings"), std.bytes.of_str(escape_strings))?
+            let languages: Vec<str> = ["es_VE", "es", "en"]
+            let aliases = localized_aliases(escape_app, "Cafe".clone(), languages)
+            assert aliases.contains("Café")
+
+            let bom_app = std.path.join(root, "Bom.app")
+            let en_dir = std.path.join(std.path.join(std.path.join(bom_app.clone(), "Contents"), "Resources"), "en.lproj")
+            std.sys.Fs.make_dir_all(en_dir.clone())?
+            let raw = std.bytes.Bytes.new()
+            raw.push_byte(0xEFu8)
+            raw.push_byte(0xBBu8)
+            raw.push_byte(0xBFu8)
+            raw.push_str("\"CFBundleDisplayName\" = \"Calculadora\";\n")
+            std.sys.Fs.write(std.path.join(en_dir, "InfoPlist.strings"), raw.into_vec())?
+            let bom_languages: Vec<str> = ["en_US", "en"]
+            let bom_aliases = localized_aliases(bom_app, "Calculator".clone(), bom_languages)
+            assert bom_aliases.contains("Calculadora")
+            true
+        })?;
+        assert done
+    }
+}
+
 test "locale candidates mirror shell script and region order" {
     let languages = languages_for_locale("zh-Hant-HK,en-US")
     assert languages[0] == "zh_Hant_HK"
