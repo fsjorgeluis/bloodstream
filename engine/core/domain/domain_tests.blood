@@ -391,6 +391,31 @@ test "calculator serialization preserves modulo boundaries" {
         }
         .Error(_) => assert false,
     }
+    match calculator_evaluate("mod(5,2)pi") {
+        .Value(value) => {
+            assert value.expression == "mod(5,2)*pi"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator serialization groups implicit products after postfix and chained powers" {
+    for (source, expected) in [("1/50%(2)", "1/(50%*(2))"), ("1/2^2^2pi", "1/(2^2^2*pi)"), ("10 mod 2!pi", "10 mod (2!*pi)")] {
+        match calculator_evaluate(source) {
+            .Value(value) => {
+                assert value.expression == expected
+                match calculator_evaluate(value.expression) {
+                    .Value(round_trip) => assert round_trip.value == value.value,
+                    .Error(_) => assert false,
+                }
+            }
+            .Error(_) => assert false,
+        }
+    }
 }
 
 test "calculator covers trigonometric hyperbolic and angle conversion functions" {
