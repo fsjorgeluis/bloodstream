@@ -19,6 +19,7 @@ import json
 import plistlib
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 root = Path(sys.argv[1])
@@ -49,8 +50,15 @@ except (KeyError, TypeError) as exc:
 
 if not all(isinstance(value, str) and value for value in (product, blood, swift_version, swift_tools, swift_language, xcode, macos)):
     fail("all version fields must be non-empty strings")
-if not re.fullmatch(r"\d+(?:\.\d+){2}(?:-[0-9A-Za-z.-]+)?", product):
+product_match = re.fullmatch(r"(\d{4})\.(\d{3,4})\.(\d+)(?:-beta\.(\d+))?", product)
+if not product_match:
     fail(f"invalid product version: {product!r}")
+year, month_day, _, _ = product_match.groups()
+month_digits = len(month_day) - 2
+try:
+    date(int(year), int(month_day[:month_digits]), int(month_day[month_digits:]))
+except ValueError:
+    fail(f"invalid product calendar date: {product!r}")
 if not re.fullmatch(r"\d+\.\d+\.\d+", blood):
     fail(f"invalid Blood version: {blood!r}")
 for field, value in (("swift.version", swift_version), ("swift.tools", swift_tools), ("xcode", xcode), ("macos", macos)):
@@ -82,7 +90,7 @@ replace_one("engine/app/app.blood", r'^(pub fn version\(\) -> str \{ ")[^"]*(" \
 replace_one("engine/adapters/inbound/rpc/rpc.blood", r'^(pub const ENGINE_VERSION: str = ")[^"]*(")$', rf'\g<1>{product}\2', "RPC engine version")
 replace_one("engine/adapters/inbound/rpc/rpc.blood", r'^(pub const BLOOD_VERSION: str = ")[^"]*(")$', rf'\g<1>{blood}\2', "RPC Blood version")
 replace_one("apps/macos/Package.swift", r'^(// swift-tools-version: )[0-9.]+$', rf'\g<1>{swift_tools}', "Swift tools version")
-replace_one("apps/macos/Package.swift", r'platforms: \[\.macOS\(\.v\d+\)\]', rf'platforms: [.macOS(.v{macos.split(".", 1)[0]})]', "minimum macOS version")
+replace_one("apps/macos/Package.swift", r'platforms: \[\.macOS\((?:\.v\d+|"[^"]+")\)\]', rf'platforms: [.macOS("{macos}")]', "minimum macOS version")
 replace_one("apps/macos/Package.swift", r'swiftLanguageModes: \[\.v\d+\]', rf'swiftLanguageModes: [.v{swift_language}]', "Swift language mode")
 replace_one("apps/macos/Sources/EngineClient/EngineClient.swift", r'^(\s*static let defaultShellVersion = ")[^"]*(")$', rf'\g<1>{product}\2', "shell version")
 

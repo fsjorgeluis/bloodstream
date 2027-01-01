@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Bloodstream",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("15.0")],
     products: [
         .executable(name: "Bloodstream", targets: ["Bloodstream"]),
     ],
