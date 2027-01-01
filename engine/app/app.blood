@@ -58,5 +58,5 @@ fn run() -> u8
 }
 
 test "engine version" {
-    assert version() == "2026.1231.0-beta.0"
+    assert version() == bloodstream_engine.adapters.inbound.rpc.ENGINE_VERSION
 }

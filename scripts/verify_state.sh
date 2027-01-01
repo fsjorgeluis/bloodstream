@@ -3,6 +3,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
+product_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["product"])' "$repo/versions.json")"
+blood_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["blood"])' "$repo/versions.json")"
 engine_dir="$repo/engine"
 engine_bin="$repo/.build/product/engine/bloodstream-engine"
 
@@ -38,10 +40,10 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-verify-state.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 data_dir="$tmp/data"
 
-python3 - "$engine_bin" "$data_dir" <<'PY'
+python3 - "$engine_bin" "$data_dir" "$product_version" "$blood_version" <<'PY'
 import json, os, subprocess, sys, time
 
-engine, data_dir = sys.argv[1], sys.argv[2]
+engine, data_dir, product_version, blood_version = sys.argv[1:5]
 
 candidates = [
     "/System/Applications/Utilities/Terminal.app",
@@ -94,9 +96,9 @@ def receive_for(proc, rid):
     raise RuntimeError(f"timed out waiting for response id {rid}")
 
 proc = start_engine()
-send(proc, {"jsonrpc": "2.0", "id": 1, "method": "system.hello", "params": {"protocol": 1, "shellVersion": "2026.1231.0-beta.0"}})
+send(proc, {"jsonrpc": "2.0", "id": 1, "method": "system.hello", "params": {"protocol": 1, "shellVersion": product_version}})
 hello = receive_for(proc, 1)
-assert hello.get("result", {}).get("protocol") == 1, hello
+assert hello.get("result") == {"protocol": 1, "engineVersion": product_version, "bloodVersion": blood_version}, hello
 send(proc, {"jsonrpc": "2.0", "id": 2, "method": "action.run", "params": {"id": item_id, "action": "open"}})
 action = receive_for(proc, 2)
 assert action.get("result", {}).get("effect") == {"kind": "open", "value": app_path}, action
@@ -104,9 +106,9 @@ proc.kill()
 proc.wait(timeout=5)
 
 proc2 = start_engine()
-send(proc2, {"jsonrpc": "2.0", "id": 3, "method": "system.hello", "params": {"protocol": 1, "shellVersion": "2026.1231.0-beta.0"}})
+send(proc2, {"jsonrpc": "2.0", "id": 3, "method": "system.hello", "params": {"protocol": 1, "shellVersion": product_version}})
 hello2 = receive_for(proc2, 3)
-assert hello2.get("result", {}).get("protocol") == 1, hello2
+assert hello2.get("result") == {"protocol": 1, "engineVersion": product_version, "bloodVersion": blood_version}, hello2
 send(proc2, {"jsonrpc": "2.0", "id": 4, "method": "query", "params": {"text": os.path.basename(app_path)[:-4]}})
 query = receive_for(proc2, 4)
 assert query.get("result", {}).get("items"), query

@@ -17,11 +17,12 @@ jobs:
     name: Build, test and package (macOS 15 arm64)
     runs-on: macos-15
     timeout-minutes: 30
-    env:
-      BLOOD_VERSION: "0.0.30"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify shared versions
+        run: scripts/sync_versions.sh --check
 
       - name: Verify Apple Silicon runner
         run: |
@@ -30,7 +31,9 @@ jobs:
 
       - name: Install pinned Blood toolchain
         run: |
-          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${BLOOD_VERSION}"
+          blood_version="$(sed -nE 's/^[[:space:]]*toolchain:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          test -n "${blood_version}"
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${blood_version}"
           echo "${HOME}/.blood/bin" >> "${GITHUB_PATH}"
           "${HOME}/.blood/bin/blood" --version
 

@@ -9,8 +9,9 @@ The engine follows a **hexagonal (ports and adapters) architecture** — see
 [ADR-0011](../docs/adr/0011-product-versioning-engine-layout-and-toolchain-pin.md), and
 [DESIGN.md §5](../docs/DESIGN.md#5-blood-engine-engine).
 
-V1.1 is a single Blood package (`package.blood`, version `2026.1231.0-beta.0`, toolchain
-`0.0.30`) with the product RPC surface `system.hello`, `system.ping`, `query`, and `action.run`.
+V1.1 is a single Blood package. Current product and toolchain versions are tracked in root
+[`versions.json`](../versions.json) and synchronized into `package.blood` by
+`../scripts/sync_versions.sh`. Its product RPC surface is `system.hello`, `system.ping`, `query`, and `action.run`.
 App search, ranking, launch actions, and SQLite usage persistence are in scope; Lua extensions,
 AI providers, calculator, settings, and file search arrive with later slices.
 
@@ -71,4 +72,5 @@ blood build bloodstream_engine.app.main --release -o ../.build/product/engine/bl
 - **Tests:** unit tests colocated as `*_tests.blood` (run with `blood test`, using `provide` for
   deterministic fakes); RPC golden/contract fixtures in `engine/tests/`. Fake adapters live with
   tests, not in production packages.
-- **Blood version:** pinned `0.0.30`; upgrades are explicit tasks with their own budget.
+- **Blood version:** pin is tracked in root `versions.json`; upgrades are explicit tasks with their
+  own budget.

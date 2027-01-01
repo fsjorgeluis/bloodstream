@@ -86,12 +86,12 @@ priv fn assert_golden(request: str, expected: str)
 test "contract system.hello success and invalid params goldens" {
     provide { ContractCatalog(fixture_entries(), true), ContractRanker, ContractUsageStore } {
         assert_golden(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"2026.1231.0-beta.0\"}}",
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.30\"}}"
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"${bloodstream_engine.adapters.inbound.rpc.ENGINE_VERSION}\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocol\":1,\"engineVersion\":\"${bloodstream_engine.adapters.inbound.rpc.ENGINE_VERSION}\",\"bloodVersion\":\"${bloodstream_engine.adapters.inbound.rpc.BLOOD_VERSION}\"}}"
         )
         assert_golden(
             "{\"jsonrpc\":\"2.0\",\"id\":\"hello-2\",\"method\":\"system.hello\",\"params\":{\"protocol\":1}}",
-            "{\"jsonrpc\":\"2.0\",\"id\":\"hello-2\",\"result\":{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.30\"}}"
+            "{\"jsonrpc\":\"2.0\",\"id\":\"hello-2\",\"result\":{\"protocol\":1,\"engineVersion\":\"${bloodstream_engine.adapters.inbound.rpc.ENGINE_VERSION}\",\"bloodVersion\":\"${bloodstream_engine.adapters.inbound.rpc.BLOOD_VERSION}\"}}"
         )
         assert_golden(
             "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"system.hello\"}",
