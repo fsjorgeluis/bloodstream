@@ -144,6 +144,67 @@ test "query apps returns app-only deterministic matches" {
     }
 }
 
+test "calculator query items lead results and obey total limits" {
+    provide { FakeCatalog(fixture_entries(), true), FakeRanker } {
+        let results = query_apps("2+2", .None)
+        assert results.len() == 1
+        assert results[0].kind == "calculator"
+        assert results[0].title == "4"
+        assert results[0].subtitle == "2+2"
+        assert results[0].id == "calc:2+2"
+        assert results[0].status == .Some("ok")
+        assert results[0].copy_value == .Some("4")
+        let limited = query_apps("2+2", .Some(1))
+        assert limited.len() == 1 && limited[0].kind == "calculator"
+    }
+}
+
+test "calculator query suppresses incomplete and unknown text but returns complete errors" {
+    provide { FakeCatalog(fixture_entries(), true), FakeRanker } {
+        assert query_apps("2+", .None).is_empty()
+        assert query_apps("foo(1)", .None).is_empty()
+        let ordinary = query_apps("calc", .None)
+        assert ordinary.len() == 1 && ordinary[0].kind == "app"
+        let error = query_apps("1/0", .None)
+        assert error.len() == 1
+        assert error[0].kind == "calculator"
+        assert error[0].id == "calc:error:1/0"
+        assert error[0].status == .Some("error")
+        assert error[0].copy_value.is_none()
+        assert error[0].actions.is_empty()
+    }
+}
+
+test "calculator query phrase successes and error ids are canonical" {
+    provide { FakeCatalog(fixture_entries(), true), FakeRanker } {
+        for (query, expected, expression) in [("cuanto es 2 mas 2", "4", "2+2"), ("square root of 81", "9", "sqrt(81)"), ("20% de 150", "30", "20%*150"), ("sin(30 grados)", "0.5", "sin(30°)")] {
+            let result = query_apps(query, .None)
+            assert result.len() > 0 && result[0].kind == "calculator"
+            assert result[0].title == expected && result[0].subtitle == expression
+            assert result[0].id == "calc:${expression}"
+        }
+        for query in ["2+*3", ")", "sqrt(1,2)"] {
+            let result = query_apps(query, .None)
+            assert result.len() > 0 && result[0].kind == "calculator"
+            assert result[0].status == .Some("error")
+            assert result[0].id.starts_with("calc:error:")
+        }
+    }
+}
+
+test "calculator result counts toward the total query cap" {
+    let entries = fixture_entries()
+    entries.push(entry("2+2 helper", "/Applications/Math.app"))
+    provide { FakeCatalog(entries, true), FakeRanker } {
+        let one = query_apps("2+2", .Some(1))
+        assert one.len() == 1 && one[0].kind == "calculator"
+        let two = query_apps("2+2", .Some(2))
+        assert two.len() == 2
+        assert two[0].kind == "calculator" && two[1].kind == "app"
+        assert query_apps(" ", .None).is_empty()
+    }
+}
+
 test "run action opens valid app and records usage once" {
     provide { UsageCallsMem, FakeUsageStore, FakeCatalog(fixture_entries(), true) } {
         let outcome = run_action("app:/System/Applications/Calculator.app", "open")?

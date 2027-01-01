@@ -1,0 +1,296 @@
+namespace bloodstream_engine.core.domain
+
+pub struct CalculatorPhraseRule {
+    pub phrase: str,
+    pub canonical: str,
+}
+
+pub fn apply_calculator_phrase_rules(text: str, rules: Vec<CalculatorPhraseRule>) -> str {
+    let result = text.clone()
+    for rule in rules {
+        result = result.replace(rule.phrase, rule.canonical)
+    }
+    result
+}
+
+pub struct CalculatorNumberWord {
+    pub word: str,
+    pub value: u64,
+}
+
+/// Data-driven phrase rules. The normalizer applies these longest phrase first.
+pub fn calculator_phrase_rules() -> Vec<CalculatorPhraseRule> {
+    [
+        CalculatorPhraseRule { phrase: "por ciento", canonical: "%" },
+        CalculatorPhraseRule { phrase: "dividido por", canonical: "/" },
+        CalculatorPhraseRule { phrase: "divided by", canonical: "/" },
+        CalculatorPhraseRule { phrase: "square root of", canonical: "sqrt(" },
+        CalculatorPhraseRule { phrase: "raiz cuadrada de", canonical: "sqrt(" },
+        CalculatorPhraseRule { phrase: "cube root of", canonical: "cbrt(" },
+        CalculatorPhraseRule { phrase: "raiz cubica de", canonical: "cbrt(" },
+        CalculatorPhraseRule { phrase: "to the power of", canonical: "^" },
+        CalculatorPhraseRule { phrase: "a la potencia de", canonical: "^" },
+        CalculatorPhraseRule { phrase: "potencia de", canonical: "^" },
+        CalculatorPhraseRule { phrase: "elevado a", canonical: "^" },
+        CalculatorPhraseRule { phrase: "al cuadrado", canonical: "^2" },
+        CalculatorPhraseRule { phrase: "al cubo", canonical: "^3" },
+        CalculatorPhraseRule { phrase: "half of", canonical: "/2" },
+        CalculatorPhraseRule { phrase: "mitad de", canonical: "/2" },
+        CalculatorPhraseRule { phrase: "double", canonical: "*2" },
+        CalculatorPhraseRule { phrase: "doble de", canonical: "*2" },
+        CalculatorPhraseRule { phrase: "triple", canonical: "*3" },
+        CalculatorPhraseRule { phrase: "triple de", canonical: "*3" },
+        CalculatorPhraseRule { phrase: "squared", canonical: "^2" },
+        CalculatorPhraseRule { phrase: "cubed", canonical: "^3" },
+        CalculatorPhraseRule { phrase: "what is", canonical: "" },
+        CalculatorPhraseRule { phrase: "cuanto es", canonical: "" },
+        CalculatorPhraseRule { phrase: "calculate", canonical: "" },
+        CalculatorPhraseRule { phrase: "mas", canonical: "+" },
+        CalculatorPhraseRule { phrase: "más", canonical: "+" },
+        CalculatorPhraseRule { phrase: "menos", canonical: "-" },
+        CalculatorPhraseRule { phrase: "minus", canonical: "-" },
+        CalculatorPhraseRule { phrase: "plus", canonical: "+" },
+        CalculatorPhraseRule { phrase: "por", canonical: "*" },
+        CalculatorPhraseRule { phrase: "times", canonical: "*" },
+        CalculatorPhraseRule { phrase: "entre", canonical: "/" },
+        CalculatorPhraseRule { phrase: "degrees", canonical: "°" },
+        CalculatorPhraseRule { phrase: "grados", canonical: "°" },
+        CalculatorPhraseRule { phrase: "arcotangente de", canonical: "atan(" },
+        CalculatorPhraseRule { phrase: "arcotangente", canonical: "atan" },
+        CalculatorPhraseRule { phrase: "arcoseno de", canonical: "asin(" },
+        CalculatorPhraseRule { phrase: "arcoseno", canonical: "asin" },
+        CalculatorPhraseRule { phrase: "arcocoseno de", canonical: "acos(" },
+        CalculatorPhraseRule { phrase: "arcocoseno", canonical: "acos" },
+        CalculatorPhraseRule { phrase: "tangente de", canonical: "tan(" },
+        CalculatorPhraseRule { phrase: "tangente", canonical: "tan" },
+        CalculatorPhraseRule { phrase: "coseno de", canonical: "cos(" },
+        CalculatorPhraseRule { phrase: "coseno", canonical: "cos" },
+        CalculatorPhraseRule { phrase: "seno de", canonical: "sin(" },
+        CalculatorPhraseRule { phrase: "seno", canonical: "sin" },
+        CalculatorPhraseRule { phrase: "percent of", canonical: "%*" },
+        CalculatorPhraseRule { phrase: "percent", canonical: "%" },
+        CalculatorPhraseRule { phrase: "de", canonical: "*" },
+        CalculatorPhraseRule { phrase: "of", canonical: "*" },
+    ]
+}
+
+/// Building blocks for English and Spanish cardinal numbers. The normalizer combines
+/// units, tens, hundreds and thousands compositionally, covering values through 999,999.
+pub fn calculator_number_words() -> Vec<CalculatorNumberWord> {
+    [
+        CalculatorNumberWord { word: "zero", value: 0 }, CalculatorNumberWord { word: "one", value: 1 },
+        CalculatorNumberWord { word: "two", value: 2 }, CalculatorNumberWord { word: "three", value: 3 },
+        CalculatorNumberWord { word: "four", value: 4 }, CalculatorNumberWord { word: "five", value: 5 },
+        CalculatorNumberWord { word: "six", value: 6 }, CalculatorNumberWord { word: "seven", value: 7 },
+        CalculatorNumberWord { word: "eight", value: 8 }, CalculatorNumberWord { word: "nine", value: 9 },
+        CalculatorNumberWord { word: "ten", value: 10 }, CalculatorNumberWord { word: "eleven", value: 11 },
+        CalculatorNumberWord { word: "twelve", value: 12 }, CalculatorNumberWord { word: "thirteen", value: 13 },
+        CalculatorNumberWord { word: "fourteen", value: 14 }, CalculatorNumberWord { word: "fifteen", value: 15 },
+        CalculatorNumberWord { word: "sixteen", value: 16 }, CalculatorNumberWord { word: "seventeen", value: 17 },
+        CalculatorNumberWord { word: "eighteen", value: 18 }, CalculatorNumberWord { word: "nineteen", value: 19 },
+        CalculatorNumberWord { word: "twenty", value: 20 }, CalculatorNumberWord { word: "thirty", value: 30 },
+        CalculatorNumberWord { word: "forty", value: 40 }, CalculatorNumberWord { word: "fifty", value: 50 },
+        CalculatorNumberWord { word: "sixty", value: 60 }, CalculatorNumberWord { word: "seventy", value: 70 },
+        CalculatorNumberWord { word: "eighty", value: 80 }, CalculatorNumberWord { word: "ninety", value: 90 },
+        CalculatorNumberWord { word: "hundred", value: 100 }, CalculatorNumberWord { word: "thousand", value: 1000 },
+        CalculatorNumberWord { word: "cero", value: 0 }, CalculatorNumberWord { word: "uno", value: 1 },
+        CalculatorNumberWord { word: "una", value: 1 }, CalculatorNumberWord { word: "un", value: 1 },
+        CalculatorNumberWord { word: "dos", value: 2 }, CalculatorNumberWord { word: "tres", value: 3 },
+        CalculatorNumberWord { word: "cuatro", value: 4 }, CalculatorNumberWord { word: "cinco", value: 5 },
+        CalculatorNumberWord { word: "seis", value: 6 }, CalculatorNumberWord { word: "siete", value: 7 },
+        CalculatorNumberWord { word: "ocho", value: 8 }, CalculatorNumberWord { word: "nueve", value: 9 },
+        CalculatorNumberWord { word: "diez", value: 10 }, CalculatorNumberWord { word: "once", value: 11 },
+        CalculatorNumberWord { word: "doce", value: 12 }, CalculatorNumberWord { word: "trece", value: 13 },
+        CalculatorNumberWord { word: "catorce", value: 14 }, CalculatorNumberWord { word: "quince", value: 15 },
+        CalculatorNumberWord { word: "dieciseis", value: 16 }, CalculatorNumberWord { word: "diecisiete", value: 17 },
+        CalculatorNumberWord { word: "dieciocho", value: 18 }, CalculatorNumberWord { word: "diecinueve", value: 19 },
+        CalculatorNumberWord { word: "veinte", value: 20 }, CalculatorNumberWord { word: "veintiuno", value: 21 },
+        CalculatorNumberWord { word: "veintidos", value: 22 }, CalculatorNumberWord { word: "veintitres", value: 23 },
+        CalculatorNumberWord { word: "veinticuatro", value: 24 }, CalculatorNumberWord { word: "veinticinco", value: 25 },
+        CalculatorNumberWord { word: "veintiseis", value: 26 }, CalculatorNumberWord { word: "veintisiete", value: 27 },
+        CalculatorNumberWord { word: "veintiocho", value: 28 }, CalculatorNumberWord { word: "veintinueve", value: 29 },
+        CalculatorNumberWord { word: "treinta", value: 30 }, CalculatorNumberWord { word: "cuarenta", value: 40 },
+        CalculatorNumberWord { word: "cincuenta", value: 50 }, CalculatorNumberWord { word: "sesenta", value: 60 },
+        CalculatorNumberWord { word: "setenta", value: 70 }, CalculatorNumberWord { word: "ochenta", value: 80 },
+        CalculatorNumberWord { word: "noventa", value: 90 }, CalculatorNumberWord { word: "cien", value: 100 },
+        CalculatorNumberWord { word: "ciento", value: 100 }, CalculatorNumberWord { word: "doscientos", value: 200 },
+        CalculatorNumberWord { word: "trescientos", value: 300 }, CalculatorNumberWord { word: "cuatrocientos", value: 400 },
+        CalculatorNumberWord { word: "quinientos", value: 500 }, CalculatorNumberWord { word: "seiscientos", value: 600 },
+        CalculatorNumberWord { word: "setecientos", value: 700 }, CalculatorNumberWord { word: "ochocientos", value: 800 },
+        CalculatorNumberWord { word: "novecientos", value: 900 }, CalculatorNumberWord { word: "mil", value: 1000 },
+    ]
+}
+
+pub struct CalculatorNumberRun {
+    pub value: u64,
+    pub end: u64,
+}
+
+priv fn number_word_value(word: str) -> Option<u64> {
+    for item in calculator_number_words() {
+        if item.word == word { return .Some(item.value) }
+    }
+    .None
+}
+
+priv fn parse_number_run(words: Vec<str>, start: u64) -> Option<CalculatorNumberRun> {
+    let total = 0u64
+    let group = 0u64
+    let found = false
+    let i = start
+    while i < words.len() {
+        let word = words[i]
+        if word == "and" || word == "y" {
+            if found { i += 1u64; continue }
+            break
+        }
+        match number_word_value(word) {
+            .Some(value) => {
+                found = true
+                if value == 100 {
+                    group = if group == 0 { 100 } else { group * 100 }
+                } else if value == 1000 {
+                    total += (if group == 0 { 1 } else { group }) * 1000
+                    group = 0
+                } else {
+                    group += value
+                }
+                i += 1u64
+            }
+            .None => break,
+        }
+    }
+    if found { .Some(CalculatorNumberRun { value: total + group, end: i }) } else { .None }
+}
+
+priv fn fold_calculator_accents(text: str) -> str {
+    std.text.lower(text)
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+        .replace("ü", "u")
+}
+
+priv fn replace_number_runs(text: str) -> str {
+    let words = text.split(" ")
+    let output = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < words.len() {
+        if parse_number_run(words, i) is .Some(run) {
+            output.push_u64(run.value)
+            i = run.end
+        } else {
+            output.push_str(words[i])
+            i += 1u64
+        }
+        if i < words.len() { output.push_byte(32u8) }
+    }
+    output.into_str() ?? ""
+}
+
+/// Lowers supported phrase forms to the same symbolic grammar used by the calculator.
+pub fn normalize_calculator_phrase(text: str) -> Option<str> {
+    let normalized = fold_calculator_accents(text).trim()
+    if normalized.is_empty() || !calculator_phrase_signal(normalized) { return .None }
+    let input = normalized
+        .replace("cuanto es ", "")
+        .replace("what is ", "")
+        .replace("calculate ", "")
+    let numbered = replace_number_runs(input.replace("por ciento", "porciento").replace("la mitad de ", "mitad de ").replace("la raiz cuadrada de ", "raiz cuadrada de ").replace("la raiz cubica de ", "raiz cubica de "))
+    if numbered.starts_with("mitad de ") || numbered.starts_with("half of ") {
+        let start = if numbered.starts_with("mitad de ") { 9u64 } else { 8u64 }
+        return .Some("${numbered[start..].clone().replace(" ", "")}/2")
+    }
+    if numbered.starts_with("doble de ") || numbered.starts_with("double ") {
+        let start = if numbered.starts_with("doble de ") { 9u64 } else { 7u64 }
+        return .Some("${numbered[start..].clone().replace(" ", "")}*2")
+    }
+    if numbered.starts_with("triple de ") || numbered.starts_with("triple ") {
+        let start = if numbered.starts_with("triple de ") { 10u64 } else { 7u64 }
+        return .Some("${numbered[start..].clone().replace(" ", "")}*3")
+    }
+    let expression = numbered
+        .replace("square root of ", "sqrt(")
+        .replace("raiz cuadrada de ", "sqrt(")
+        .replace("cube root of ", "cbrt(")
+        .replace("raiz cubica de ", "cbrt(")
+        .replace("to the power of", "^")
+        .replace("a la potencia de", "^")
+        .replace("potencia de", "^")
+        .replace("elevado a la ", "^")
+        .replace("elevado a", "^")
+        .replace("al cuadrado", "^2")
+        .replace("al cubo", "^3")
+        .replace("squared", "^2")
+        .replace("cubed", "^3")
+        .replace("porciento", "%")
+        .replace("por ciento", "%")
+        .replace("percent of", "% de")
+        .replace("percent", "%")
+        .replace("degrees", "°")
+        .replace("grados", "°")
+        .replace("arcotangente de ", "atan(")
+        .replace("arcoseno de ", "asin(")
+        .replace("arcocoseno de ", "acos(")
+        .replace("tangente de ", "tan(")
+        .replace("coseno de ", "cos(")
+        .replace("seno de ", "sin(")
+        .replace("arcotangente(", "atan(")
+        .replace("arcoseno(", "asin(")
+        .replace("arcocoseno(", "acos(")
+        .replace("tangente(", "tan(")
+        .replace("coseno(", "cos(")
+        .replace("seno(", "sin(")
+        .replace("dividido por", "/")
+        .replace("divided by", "/")
+        .replace("plus", "+")
+        .replace("mas", "+")
+        .replace("menos", "-")
+        .replace("minus", "-")
+        .replace("times", "*")
+        .replace("por", "*")
+        .replace("entre", "/")
+        .replace(" de ", " * ")
+        .replace(" of ", " * ")
+        .replace(" ", "")
+    let generated_calls = 0u64
+    for phrase in ["square root of ", "raiz cuadrada de ", "cube root of ", "raiz cubica de ", "seno de ", "coseno de ", "tangente de ", "arcotangente de ", "arcoseno de ", "arcocoseno de "] {
+        let pieces = numbered.split(phrase)
+        if pieces.len() > 1 { generated_calls += pieces.len() - 1u64 }
+    }
+    // Close every call introduced by phrase lowering. An operand's own closing delimiter
+    // does not close the function, and nested phrases can introduce more than one call.
+    for _ in 0..generated_calls { expression.push(")") }
+    if expression.is_empty() || expression == input { .None } else { .Some(expression) }
+}
+
+pub fn calculator_evaluate_phrase(text: str) -> Option<CalculatorOutcome> {
+    match normalize_calculator_phrase(text) {
+        .Some(expression) => .Some(calculator_evaluate(expression)),
+        .None => .None,
+    }
+}
+
+priv fn calculator_phrase_signal(text: str) -> bool {
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c >= 48u8 && c <= 57u8 { return true }
+    }
+    let words = text.split(" ")
+    for i in 0..words.len() {
+        if parse_number_run(words, i) is .Some(_) { return true }
+    }
+    let padded = " ${text} "
+    for rule in calculator_phrase_rules() {
+        let needle = " ${rule.phrase} "
+        if padded.contains(needle) { return true }
+    }
+    let padded_functions = " ${text} "
+    for function in ["sin", "cos", "tan", "sqrt", "cbrt", "abs", "ln", "log", "exp", "ncr", "npr", "rad", "deg", "seno", "coseno", "tangente", "arcotangente", "arcoseno", "arcocoseno"] {
+        if padded_functions.contains(" ${function}(") { return true }
+    }
+    if text == "pi" || text == "e" { return true }
+    text == ")" || text == "!"
+}

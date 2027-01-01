@@ -9,9 +9,25 @@ enum PanelContentState: Equatable {
 
 enum PanelFlowBarState: Equatable {
     case results
+    case calculatorResult
+    case calculatorError
     case emptyQuery
     case noResults
     case engineError
+}
+
+enum SelectedResultAction: Equatable {
+    case copy(String)
+    case run(id: String, action: String)
+    case none
+
+    static func resolve(_ result: AppResult) -> SelectedResultAction {
+        if result.kind == "calculator" {
+            guard result.status == "ok", let copyValue = result.copyValue else { return .none }
+            return .copy(copyValue)
+        }
+        return .run(id: result.id, action: result.defaultAction.isEmpty ? "open" : result.defaultAction)
+    }
 }
 
 struct FlowBarHint: Equatable {
@@ -24,7 +40,9 @@ struct FlowBarHint: Equatable {
 enum FlowBarModel {
     static func hints(for state: PanelFlowBarState) -> [FlowBarHint] {
         let navigateEnabled = state != .engineError
-        let openEnabled = state == .results
+        let openEnabled = state == .results || state == .calculatorResult
+        let key = state == .calculatorResult ? PanelStrings.footerCopyLabel : PanelStrings.footerOpenLabel
+        let keyAccessibility = state == .calculatorResult ? PanelStrings.footerCopyAccessibilityLabel : PanelStrings.footerOpenAccessibilityLabel
         return [
             FlowBarHint(
                 keyGlyph: PanelStrings.footerNavigateKeyGlyph,
@@ -34,8 +52,8 @@ enum FlowBarModel {
             ),
             FlowBarHint(
                 keyGlyph: PanelStrings.footerOpenKeyGlyph,
-                label: PanelStrings.footerOpenLabel,
-                accessibilityLabel: PanelStrings.footerOpenAccessibilityLabel,
+                label: key,
+                accessibilityLabel: keyAccessibility,
                 isEnabled: openEnabled
             ),
             FlowBarHint(

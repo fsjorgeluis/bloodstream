@@ -26,6 +26,37 @@ pub struct QueryResult {
     pub score: i64,
     pub actions: Vec<str>,
     pub default_action: str,
+    pub status: Option<str>,
+    pub copy_value: Option<str>,
+}
+
+/// A calculator value and its canonical text representation. This remains a domain value;
+/// locale-specific display formatting is owned by the macOS shell.
+pub struct CalculatorValue {
+    pub value: f64,
+    pub copy_value: str,
+    pub expression: str,
+    pub id: str,
+}
+
+@derive(Copy, Eq, Show)
+pub enum CalculatorErrorKind {
+    Syntax,
+    Incomplete,
+    DivisionByZero,
+    Domain,
+    Overflow,
+}
+
+/// Calculator failures are classified without depending on transport or UI concerns.
+pub struct CalculatorError {
+    pub kind: CalculatorErrorKind,
+    pub message: str,
+}
+
+pub enum CalculatorOutcome {
+    Value(CalculatorValue),
+    Error(CalculatorError),
 }
 
 pub struct UsageRecord {
@@ -75,6 +106,8 @@ pub fn scored_app_items(mut scored: Vec<ScoredApp>) -> Vec<QueryResult> {
             score: item.score,
             actions: item.entry.actions.clone(),
             default_action: item.entry.default_action.clone(),
+            status: .None,
+            copy_value: .None,
         })
     }
     items

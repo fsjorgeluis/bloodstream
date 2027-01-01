@@ -3,6 +3,17 @@ import AppKit
 @testable import Bloodstream
 
 final class PanelThemeTests: XCTestCase {
+    func testCalculatorFooterShowsCopyOnlyForSuccessfulSelectedResult() {
+        let resultHints = FlowBarModel.hints(for: .calculatorResult)
+        XCTAssertEqual(resultHints[1].label, "Copy")
+        XCTAssertTrue(resultHints[1].isEnabled)
+        XCTAssertEqual(resultHints[1].accessibilityLabel, "Copy result, Return")
+
+        let errorHints = FlowBarModel.hints(for: .calculatorError)
+        XCTAssertEqual(errorHints[1].label, "Open")
+        XCTAssertFalse(errorHints[1].isEnabled)
+    }
+
     private func assertColor(
         _ color: NSColor,
         r: CGFloat,

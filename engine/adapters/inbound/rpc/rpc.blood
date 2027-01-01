@@ -1,7 +1,7 @@
 namespace bloodstream_engine.adapters.inbound.rpc
 
 pub const PROTOCOL_VERSION: u64 = 1u64
-pub const ENGINE_VERSION: str = "2026.1231.0-beta.0"
+pub const ENGINE_VERSION: str = "2027.101.0-beta.0"
 pub const BLOOD_VERSION: str = "0.0.30"
 
 pub fn handle_line(line: str) -> Option<str>
@@ -173,6 +173,14 @@ priv fn items_json(items: Vec<bloodstream_engine.core.domain.QueryResult>) -> st
         }
         out.push_str("],\"defaultAction\":")
         std.json.push_str(mut out, item.default_action)
+        if item.status is .Some(status) {
+            out.push_str(",\"status\":")
+            std.json.push_str(mut out, status)
+            if item.copy_value is .Some(copy_value) {
+                out.push_str(",\"copyValue\":")
+                std.json.push_str(mut out, copy_value)
+            }
+        }
         out.push_byte(125u8)
     }
     out.push_str("]}")

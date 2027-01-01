@@ -1,6 +1,6 @@
 # FEATURES — Bloodstream
 
-> Last updated: 2026-12-31 · Status: draft v0.2
+> Last updated: 2027-01-01 · Status: draft v0.2
 > Related docs: [ROADMAP.md](ROADMAP.md) · [DESIGN.md](DESIGN.md) · [adr/](adr/README.md)
 
 Feature catalog with priority, phase, and status. It is used to decide what gets built and what is
@@ -76,8 +76,8 @@ only when the slice's end-to-end human demo passes on `main`.
 | L-08 | Action panel on the selected result (`⌘K`) | P1 | 2 | Proposed | Open, reveal in Finder, copy path, etc. |
 | L-09 | File and folder search by name | P1 | 5 | Proposed | Blood index + FSEvents (`pkg/watch`) |
 | L-10 | Full-text search inside files | P3 | post-1.0 | Proposed | Needs text indexing (like `bgrep`) |
-| L-11 | Calculator (expressions, parentheses, %, functions) | P0 | 1 | Proposed | Own parser in Blood; no `eval` |
-| L-12 | Unit/currency conversion | P2 | post-1.0 | Proposed | Currency needs network: opt-in |
+| L-11 | Calculator (expressions, parentheses, %, functions, deterministic ES/EN math phrases) | P0 | 1 | Done | **V1.2 complete (2027-01-01):** pure Blood parser/evaluator, deterministic ES/EN phrase lowering, query result and panel copy flow; user-tested demo passed. Numeric scalar results; no `eval`. Open-ended semantic NL math is assigned to V4.6 (optional AI, A-13); symbolic calculus and graphing are possible future enhancements if the product adds graphing |
+| L-12 | Unit/currency conversion | P2 | post-1.0 | Proposed | Offline unit conversion is V7.1; currency/live rates (and date/live conversions) are V7.2 with network opt-in only on explicit user action (RNF-09) |
 | L-13 | Search history / favorites | P2 | 2 | Proposed | |
 
 ### Clipboard, snippets, and quicklinks
@@ -127,6 +127,7 @@ only when the slice's end-to-end human demo passes on `main`.
 | A-10 | Voice dictation | P3 | — | Descoped (v1) | High permission/cost; revisit post-1.0 |
 | A-11 | Local AI models managed by Bloodstream | No | — | Descoped (v1) | May be used through a configured provider that supports them |
 | A-12 | Agents and scheduled automations | P3 | post-1.0 | Proposed | |
+| A-13 | Semantic natural-language calculations (optional AI) | P2 | 4 | Proposed | Open-ended/contextual math phrasing (multi-clause word problems, free-form tips/taxes/discounts, unsupported languages) via V4.6 and the user's configured provider; deterministic expressions/ES-EN phrases stay local in V1.2; hidden/fallback with no provider |
 
 ### System and platform
 

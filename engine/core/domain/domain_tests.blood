@@ -101,11 +101,533 @@ test "usage record fields are available" {
     assert record.count == 2
 }
 
+test "calculator tokenizer separates operators and keeps scientific literals intact" {
+    let tokens = calculator_tokens(" 2.50e+3 * pi + 30° ")
+    assert tokens.len() == 6
+    assert tokens[0] == "2.50e+3"
+    assert tokens[1] == "*"
+    assert tokens[2] == "pi"
+    assert tokens[3] == "+"
+    assert tokens[4] == "30"
+    assert tokens[5] == "°"
+}
+
+test "calculator evaluates basic arithmetic and parentheses" {
+    match calculator_evaluate("2+3*4") {
+        .Value(value) => assert value.value == 14.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("(2+3)*4") {
+        .Value(value) => assert value.value == 20.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator classifies incomplete expressions and division by zero" {
+    match calculator_evaluate("2+") {
+        .Error(error) => assert error.kind == .Incomplete,
+        .Value(_) => assert false,
+    }
+    match calculator_evaluate("1/0") {
+        .Error(error) => assert error.kind == .DivisionByZero,
+        .Value(_) => assert false,
+    }
+}
+
+test "calculator power is right associative and unary minus is below power" {
+    match calculator_evaluate("2^3^2") {
+        .Value(value) => assert value.value == 512.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("-2^2") {
+        .Value(value) => assert value.value == -4.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("(-2)^2") {
+        .Value(value) => assert value.value == 4.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator handles implicit multiplication, constants, and modulo" {
+    match calculator_evaluate("2(3+4)") {
+        .Value(value) => assert value.value == 14.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("2pi") {
+        .Value(value) => assert value.value > 6.28 && value.value < 6.29,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("17 mod 5") {
+        .Value(value) => assert value.value == 2.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator handles basic scientific functions" {
+    match calculator_evaluate("sqrt(81)") {
+        .Value(value) => assert value.value == 9.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cbrt(27)") {
+        .Value(value) => assert value.value > 2.999999 && value.value < 3.000001,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("abs(-4)") {
+        .Value(value) => assert value.value == 4.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator handles postfix percentage degree and factorial" {
+    match calculator_evaluate("50%") {
+        .Value(value) => assert value.value == 0.5,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("5!") {
+        .Value(value) => assert value.value == 120.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("30°") {
+        .Value(value) => assert value.value > 0.5235 && value.value < 0.5237,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+100%!") {
+        .Value(value) => assert value.value == 101.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator handles logarithms and degree trigonometry" {
+    match calculator_evaluate("ln(e)") {
+        .Value(value) => assert value.value > 0.999999 && value.value < 1.000001,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("log(1000)") {
+        .Value(value) => assert value.value > 2.99999 && value.value < 3.00001,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("sin(30°)") {
+        .Value(value) => assert value.value > 0.49999 && value.value < 0.50001,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator handles two argument functions" {
+    match calculator_evaluate("min(4,2)") {
+        .Value(value) => assert value.value == 2.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("max(4,2)") {
+        .Value(value) => assert value.value == 4.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("nCr(5,2)") {
+        .Value(value) => assert value.value == 10.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("nPr(5,2)") {
+        .Value(value) => assert value.value == 20.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator distinguishes end of input from malformed syntax" {
+    for expression in ["2+", "2*", "sin(", "(2+3", "2++"] {
+        match calculator_evaluate(expression) {
+            .Error(error) => assert error.kind == .Incomplete,
+            .Value(_) => assert false,
+        }
+    }
+    for expression in ["2+*3", ")", "sqrt()", "sqrt(1,2)"] {
+        match calculator_evaluate(expression) {
+            .Error(error) => assert error.kind == .Syntax,
+            .Value(_) => assert false,
+        }
+    }
+}
+
+test "calculator applies additive percentage semantics" {
+    match calculator_evaluate("100+10%") {
+        .Value(value) => assert value.value == 110.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100-10%") {
+        .Value(value) => assert value.value == 90.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("200*10%") {
+        .Value(value) => assert value.value == 20.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+(200+10%)") {
+        .Value(value) => assert value.value == 320.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+abs(10%)") {
+        .Value(value) => assert value.value == 100.1,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+10%*2") {
+        .Value(value) => assert value.value == 100.2,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("100+10%^2") {
+        .Value(value) => assert value.value == 100.01,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator reports domain and overflow errors" {
+    for expression in ["sqrt(-1)", "ln(0)", "ln(10^400)", "cbrt(10^400)", "asinh(10^400)", "10^-400", "min(10^400,1)", "min(1e308*10,1)", "asin(2)", "1e309"] {
+        match calculator_evaluate(expression) {
+            .Error(_) => assert true,
+            .Value(_) => assert false,
+        }
+    }
+}
+
+test "calculator formatter rounds to twelve significant plain decimal digits" {
+    assert calculator_format(0.0).unwrap_or("bad") == "0"
+    assert calculator_format(0.1 + 0.2).unwrap_or("bad") == "0.3"
+    assert calculator_format(3.141592653589793).unwrap_or("bad") == "3.14159265359"
+    assert calculator_format(0.000000001).unwrap_or("bad") == "0.000000001"
+    assert calculator_format(-0.0).unwrap_or("bad") == "0"
+    assert calculator_format(100000000000.5).unwrap_or("bad") == "100000000001"
+    assert calculator_format(-100000000000.5).unwrap_or("bad") == "-100000000001"
+    assert calculator_format(100000000134.5).unwrap_or("bad") == "100000000135"
+    assert calculator_format(-100000000134.5).unwrap_or("bad") == "-100000000135"
+}
+
+test "calculator remainder retains low bits for large dividends" {
+    match calculator_evaluate("mod(1e17,3)") {
+        .Value(value) => assert value.value == 1.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("1e17 mod 3") {
+        .Value(value) => assert value.value == 1.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("exp(1000) mod 3") {
+        .Error(error) => assert error.kind == .Overflow,
+        .Value(_) => assert false,
+    }
+}
+
+test "calculator serialization normalizes literals and implicit multiplication" {
+    match calculator_evaluate("2.50(3+4)") {
+        .Value(value) => assert value.expression == "2.5*(3+4)" && value.copy_value == "17.5",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("1E+3") {
+        .Value(value) => assert value.expression == "1e3" && value.copy_value == "1000",
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator serialization groups implicit multiplication after division" {
+    match calculator_evaluate("6/2(1+2)") {
+        .Value(value) => assert value.value == 1.0 && value.expression == "6/(2*(1+2))",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/2(1+2)+1") {
+        .Value(value) => assert value.value == 2.0 && value.expression == "6/(2*(1+2))+1",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/sqrt(4)") {
+        .Value(value) => assert value.value == 3.0 && value.expression == "6/sqrt(4)",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/(2)(3)") {
+        .Value(value) => assert value.value == 1.0 && value.expression == "6/((2)*(3))",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("max(6/2(1+2),4)") {
+        .Value(value) => assert value.value == 4.0 && value.expression == "max(6/(2*(1+2)),4)",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/sqrt(4)(3)") {
+        .Value(value) => assert value.value == 1.0 && value.expression == "6/(sqrt(4)*(3))",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/2(3)^-1") {
+        .Value(value) => assert value.value > 8.999999 && value.value < 9.000001 && value.expression == "6/(2*(3)^-1)",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/-2(3)") {
+        .Value(value) => assert value.value == -1.0 && value.expression == "6/(-2*(3))",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("1/2^2pi") {
+        .Value(value) => {
+            assert value.expression == "1/(2^2*pi)"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator serialization preserves modulo boundaries" {
+    match calculator_evaluate("10 mod pi") {
+        .Value(value) => {
+            assert value.expression == "10 mod pi"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("pi mod pi") {
+        .Value(value) => {
+            assert value.expression == "pi mod pi"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("10 mod 2(3)") {
+        .Value(value) => {
+            assert value.expression == "10 mod (2*(3))"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("mod(5,2)pi") {
+        .Value(value) => {
+            assert value.expression == "mod(5,2)*pi"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator serialization groups implicit products after postfix and chained powers" {
+    for (source, expected) in [("1/50%(2)", "1/(50%*(2))"), ("1/2^2^2pi", "1/(2^2^2*pi)"), ("10 mod 2!pi", "10 mod (2!*pi)"), ("1/mod(5,2)(3)", "1/(mod(5,2)*(3))"), ("1/--2pi", "1/(--2*pi)")] {
+        match calculator_evaluate(source) {
+            .Value(value) => {
+                assert value.expression == expected
+                match calculator_evaluate(value.expression) {
+                    .Value(round_trip) => assert round_trip.value == value.value,
+                    .Error(_) => assert false,
+                }
+            }
+            .Error(_) => assert false,
+        }
+    }
+}
+
+test "calculator serialization marks multiplication after leading-dot literals" {
+    match calculator_evaluate(".5(2)") {
+        .Value(value) => {
+            assert value.expression == "0.5*(2)"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.id == value.id && round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator covers trigonometric hyperbolic and angle conversion functions" {
+    let cases: Vec<(str, f64)> = [("cos(0)", 1.0), ("tan(0)", 0.0), ("asin(1)", 1.5707963267948966), ("atan(0)", 0.0), ("sinh(0)", 0.0), ("cosh(0)", 1.0), ("tanh(0)", 0.0), ("asinh(0)", 0.0), ("acosh(1)", 0.0), ("atanh(0)", 0.0), ("rad(30)", 0.5235987755982988), ("deg(1.5707963267948966)", 90.0)]
+    for (expression, expected) in cases {
+        match calculator_evaluate(expression) {
+            .Value(value) => assert value.value > expected - 0.00001 && value.value < expected + 0.00001,
+            .Error(_) => assert false,
+        }
+    }
+    match calculator_evaluate("tanh(1000)") {
+        .Value(value) => assert value.value == 1.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("tanh(-1000)") {
+        .Value(value) => assert value.value == -1.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("sin(pi)") {
+        .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cos(90°)") {
+        .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("sin(-90°)") {
+        .Value(value) => assert value.value == -1.0 && value.copy_value == "-1",
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator roots scale their iterations and handle zero" {
+    match calculator_evaluate("cbrt(0)") {
+        .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cbrt(1e24)") {
+        .Value(value) => assert value.value > 99999999.0 && value.value < 100000001.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("cbrt(-27)") {
+        .Value(value) => assert value.value > -3.000001 && value.value < -2.999999,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("sqrt(1e60)/1e30") {
+        .Value(value) => assert value.value > 0.999999 && value.value < 1.000001,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator inverse hyperbolic functions stay stable at large magnitude" {
+    match calculator_evaluate("asinh(-1000000000)") {
+        .Value(value) => assert value.value > -21.416414 && value.value < -21.416413,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("asinh(-1e200)") {
+        .Value(value) => assert value.value < -461.0 && value.value > -462.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("acosh(1e200)") {
+        .Value(value) => assert value.value > 461.0 && value.value < 462.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator query keeps overflowing numeric literals as error rows" {
+    match calculator_query_item("1e309") {
+        .Some(item) => {
+            assert item.kind == "calculator"
+            match item.status {
+                .Some(status) => assert status == "error",
+                .None => assert false,
+            }
+            assert item.copy_value.is_none()
+        }
+        .None => assert false,
+    }
+}
+
+test "calculator malformed input corpus never traps" {
+    for expression in ["", ".", "1e", "1..2", "((((", "sin(,)", "1/0", "☃", "cuánto es dos más dos", "2+*3", "mod", "!!", "°°"] {
+        let _ = calculator_evaluate(expression)
+    }
+}
+
+test "calculator query classifier ignores punctuation without a signal" {
+    assert calculator_query_item(",").is_none()
+    assert calculator_query_item("(").is_none()
+    assert calculator_query_item(")") is .Some
+}
+
+test "calculator format rejects values outside the supported range" {
+    assert calculator_format(1e-10).is_err()
+    assert calculator_format(1e15).is_err()
+}
+
+test "calculator phrase and number tables include Spanish and English building blocks" {
+    let rules = calculator_phrase_rules()
+    assert rules.len() >= 30
+    assert rules[0].phrase == "por ciento"
+    let numbers = calculator_number_words()
+    assert numbers.len() >= 80
+    assert numbers[0].word == "zero"
+    assert numbers[numbers.len() - 1].word == "mil"
+}
+
+test "calculator phrase normalization lowers required Spanish and English phrases" {
+    assert (normalize_calculator_phrase("cuanto es 2 mas 2") ?? "") == "2+2"
+    assert (normalize_calculator_phrase("cuánto es dos más dos") ?? "") == "2+2"
+    assert (normalize_calculator_phrase("what is two plus two") ?? "") == "2+2"
+    assert (normalize_calculator_phrase("cuánto es la mitad de 4") ?? "") == "4/2"
+    assert (normalize_calculator_phrase("2 al cuadrado") ?? "") == "2^2"
+    assert (normalize_calculator_phrase("2 elevado a la 2") ?? "") == "2^2"
+    assert (normalize_calculator_phrase("square root of 81") ?? "") == "sqrt(81)"
+    assert (normalize_calculator_phrase("square root of (9)") ?? "") == "sqrt((9))"
+    match calculator_evaluate_phrase("square root of (9)") {
+        .Some(.Value(value)) => assert value.value == 3.0,
+        _ => assert false,
+    }
+    match calculator_evaluate_phrase("2 plus square root of 9") {
+        .Some(.Value(value)) => assert value.value == 5.0,
+        _ => assert false,
+    }
+    match calculator_evaluate_phrase("square root of square root of 81") {
+        .Some(.Value(value)) => assert value.value == 3.0,
+        _ => assert false,
+    }
+    match calculator_evaluate_phrase("cube root of cube root of 512") {
+        .Some(.Value(value)) => assert value.value == 2.0,
+        _ => assert false,
+    }
+    assert (normalize_calculator_phrase("20 por ciento de 150") ?? "") == "20%*150"
+    assert (normalize_calculator_phrase("sin(30 grados)") ?? "") == "sin(30°)"
+}
+
+test "calculator phrase normalization preserves ordinary app search text" {
+    assert normalize_calculator_phrase("calc").is_none()
+    assert normalize_calculator_phrase("ter").is_none()
+    assert normalize_calculator_phrase("unsupported words").is_none()
+}
+
+test "calculator phrase normalization composes number words through 999999" {
+    assert (normalize_calculator_phrase("nine hundred ninety nine thousand nine hundred ninety nine") ?? "") == "999999"
+    assert (normalize_calculator_phrase("cuatrocientos veintidos") ?? "") == "422"
+    assert (normalize_calculator_phrase("double 4") ?? "") == "4*2"
+    assert (normalize_calculator_phrase("triple de 3") ?? "") == "3*3"
+    assert (normalize_calculator_phrase("half of 8") ?? "") == "8/2"
+}
+
+test "calculator evaluates normalized phrases with the canonical expression engine" {
+    match calculator_evaluate_phrase("what is two plus two") {
+        .Some(.Value(value)) => assert value.value == 4.0 && value.expression == "2+2",
+        _ => assert false,
+    }
+}
+
+test "calculator phrase table resolves accents case and overlapping percentage words" {
+    assert (normalize_calculator_phrase("CUÁNTO ES 2 MÁS 2") ?? "") == "2+2"
+    assert (normalize_calculator_phrase("20 percent of 150") ?? "") == "20%*150"
+    assert (normalize_calculator_phrase("20 por ciento de 150") ?? "") == "20%*150"
+    assert (normalize_calculator_phrase("square root of 81") ?? "") == "sqrt(81)"
+    assert (normalize_calculator_phrase("2 squared") ?? "") == "2^2"
+    assert (normalize_calculator_phrase("2 al cubo") ?? "") == "2^3"
+}
+
+test "calculator accepts Spanish trig function names and power phrases" {
+    let aliases: Vec<(str, str)> = [("seno(30 grados)", "sin(30°)"), ("coseno(60 grados)", "cos(60°)"), ("tangente(45 grados)", "tan(45°)"), ("arcotangente(1)", "atan(1)"), ("2 a la potencia de 3", "2^3"), ("2 potencia de 3", "2^3")]
+    for (input, expected) in aliases {
+        assert (normalize_calculator_phrase(input) ?? "") == expected
+    }
+    match calculator_evaluate_phrase("seno(30 grados)") {
+        .Some(.Value(value)) => assert value.value > 0.49999 && value.value < 0.50001,
+        _ => assert false,
+    }
+}
+
+test "calculator phrase rules can be extended without changing the table" {
+    let rules = calculator_phrase_rules()
+    rules.push(CalculatorPhraseRule { phrase: "fourfold", canonical: "*4" })
+    assert apply_calculator_phrase_rules("fourfold", rules) == "*4"
+    assert apply_calculator_phrase_rules("por ciento", calculator_phrase_rules()) == "%"
+}
+
 test "combined query ordering sorts by score title and id and caps at limit" {
     let items: Vec<QueryResult> = [
-        QueryResult { id: "app:/z", kind: "app", title: "Same", subtitle: "Apps", path: "/z", score: 500, actions: ["open"], default_action: "open" },
-        QueryResult { id: "app:/a", kind: "app", title: "same", subtitle: "Apps", path: "/a", score: 500, actions: ["open"], default_action: "open" },
-        QueryResult { id: "app:/top", kind: "app", title: "Top", subtitle: "Apps", path: "/top", score: 900, actions: ["open"], default_action: "open" },
+        QueryResult { id: "app:/z", kind: "app", title: "Same", subtitle: "Apps", path: "/z", score: 500, actions: ["open"], default_action: "open", status: .None, copy_value: .None },
+        QueryResult { id: "app:/a", kind: "app", title: "same", subtitle: "Apps", path: "/a", score: 500, actions: ["open"], default_action: "open", status: .None, copy_value: .None },
+        QueryResult { id: "app:/top", kind: "app", title: "Top", subtitle: "Apps", path: "/top", score: 900, actions: ["open"], default_action: "open", status: .None, copy_value: .None },
     ]
     let sorted = finalize_query_results("s", mut items, .None)
     assert sorted.len() == 3
@@ -113,12 +635,12 @@ test "combined query ordering sorts by score title and id and caps at limit" {
     assert sorted[1].id == "app:/a"
     assert sorted[2].id == "app:/z"
     let capped_items: Vec<QueryResult> = [
-        QueryResult { id: "a", kind: "app", title: "A", subtitle: "S", path: "/a", score: 10, actions: ["open"], default_action: "open" },
-        QueryResult { id: "b", kind: "app", title: "B", subtitle: "S", path: "/b", score: 9, actions: ["open"], default_action: "open" },
+        QueryResult { id: "a", kind: "app", title: "A", subtitle: "S", path: "/a", score: 10, actions: ["open"], default_action: "open", status: .None, copy_value: .None },
+        QueryResult { id: "b", kind: "app", title: "B", subtitle: "S", path: "/b", score: 9, actions: ["open"], default_action: "open", status: .None, copy_value: .None },
     ]
     assert finalize_query_results("a", mut capped_items, .Some(1)).len() == 1
     let empty_checked: Vec<QueryResult> = [
-        QueryResult { id: "a", kind: "app", title: "A", subtitle: "S", path: "/a", score: 10, actions: ["open"], default_action: "open" },
+        QueryResult { id: "a", kind: "app", title: "A", subtitle: "S", path: "/a", score: 10, actions: ["open"], default_action: "open", status: .None, copy_value: .None },
     ]
     assert finalize_query_results("  ", mut empty_checked, .None).is_empty()
 }

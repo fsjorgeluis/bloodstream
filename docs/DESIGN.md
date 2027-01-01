@@ -1,6 +1,6 @@
 # DESIGN — Bloodstream
 
-> Last updated: 2026-12-31 · Status: draft v0.2 (vertical-slice delivery)
+> Last updated: 2027-01-01 · Status: draft v0.2 (vertical-slice delivery)
 > Related docs: [ROADMAP.md](ROADMAP.md) · [FEATURES.md](FEATURES.md) · [adr/](adr/README.md)
 
 ## 1. Overview and principles
@@ -133,7 +133,7 @@ mirror the hexagonal rings ([ADR-0008](adr/0008-hexagonal-architecture.md),
 
 ```
 engine/
-  package.blood  # bloodstream_engine, version 2026.1231.0-beta.0, entry app.main, toolchain 0.0.30
+  package.blood  # bloodstream_engine, version 2027.101.0-beta.0, entry app.main, toolchain 0.0.30
   package.lock   # pinned Blood deps (V1.1: fuzzy + bsqlite)
   core/
     domain/      # namespace bloodstream_engine.core.domain — entities, value objects, pure policies (no I/O)
@@ -248,18 +248,41 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `toast` | E→S (notif.) | `{text, style?}` | — |
 | `ai.delta` / `ai.done` / `ai.error` | E→S (notif.) | `{requestId, ...}` | — |
 
-V1.1 product surface (protocol version `1`, `engineVersion` `2026.1231.0-beta.0`, Blood
+V1.1/V1.2 product surface (protocol version `1`, `engineVersion` `2027.101.0-beta.0`, Blood
 `0.0.30`): exactly `system.hello`, `system.ping`, `query`, and `action.run`. `query` accepts
 `{text: string, limit?: int}` (limit clamped `1..20`, default `20`, empty/whitespace text returns
-`{items:[]}`) and returns application items only (`id: "app:<absolute-path>"`, `kind: "app"`,
-`title`, `subtitle`, `path`, numeric `score`, `actions: ["open"]`, `defaultAction: "open"`; no
-icons or binary data). Unknown methods — including `extension.run` and `ai.*` — return `-32601`;
+`{items:[]}`) and returns application items (`id: "app:<absolute-path>"`, `kind: "app"`, `title`,
+`subtitle`, `path`, numeric `score`, `actions: ["open"]`, `defaultAction: "open"`) plus a leading
+calculator item when a complete recognized expression or supported phrase is entered; no icons or
+binary data cross RPC. Unknown methods — including `extension.run` and `ai.*` — return `-32601`;
 invalid params `-32602`; parse errors `-32700`; invalid requests `-32600`; missing app path
 `-32001` (`App not found`); storage/internal failures `-32603` (`Internal error`). The engine
 stays alive after errors, dispatches requests concurrently, and writes responses through one
 serialized stdout writer (ids preserved, responses may be out of order). The Phase 0 spike
 sections below are historical validation records for V0.2/V0.3 capabilities that return with
 their product slices (Phase 3/Phase 4).
+
+### V1.2 calculator policy and query item
+
+The calculator is a pure `engine/core/domain` capability. It parses a fixed expression grammar and
+supported Spanish/English phrases locally, including Spanish trig names such as `seno`, `coseno`,
+`tangente`, and `arcotangente`; it does not use `eval`, AI, or network access. Query
+recognition requires a calculator vocabulary token stream and a calculator signal. Complete
+successes and complete parse/evaluation errors lead the `query` items; end-of-input incomplete
+expressions produce no calculator item, and ordinary text/unknown identifiers retain app search.
+
+Calculator success items use `id: "calc:<canonical-expression>"`, `kind: "calculator"`, canonical
+formatted `title` and `copyValue`, canonical `subtitle`, empty `path`, score `0`, actions `["copy"]`,
+`defaultAction: "copy"`, and `status: "ok"`. Error items use
+`id: "calc:error:<canonical-expression>"`, `status: "error"`, a readable title, no copy value or
+actions. The total requested/default query limit includes the calculator item; app ranking remains
+unchanged underneath it. The shell owns locale display formatting and clipboard writes.
+
+The engine accepts finite results with zero or `1e-9 ≤ |x| < 1e15`, rounds to 12 significant
+decimal digits half away from zero, and emits plain dot-decimal copy text without grouping or
+exponents. It strips trailing fractional zeroes and renders negative zero as `0`. Values outside
+that range are calculator overflow errors. V1.2 returns numeric scalar results; symbolic calculus
+and graphing are deferred as possible future enhancements if graphing becomes a product goal.
 
 V0.2 spike additions (protocol version remains `1`, `engineVersion` `0.2.0-spike`):
 

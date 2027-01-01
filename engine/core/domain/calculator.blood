@@ -1,0 +1,900 @@
+namespace bloodstream_engine.core.domain
+
+/// Lexes the punctuation and identifier vocabulary shared by the expression parser and
+/// phrase normalizer. Number literals stay textual until evaluation so canonical spelling
+/// can be preserved without a floating point round trip.
+pub fn calculator_tokens(source: str) -> Vec<str> {
+    let tokens: Vec<str> = Vec.new()
+    let i = 0u64
+    while i < source.len() {
+        let byte = source.byte(i)
+        if byte == 32u8 || byte == 9u8 || byte == 10u8 || byte == 13u8 {
+            i += 1u64
+            continue
+        }
+        if source[i..].starts_with("°") {
+            tokens.push("°")
+            i += 2u64
+            continue
+        }
+        if (byte >= 48u8 && byte <= 57u8) || byte == 46u8 {
+            let start = i
+            let saw_dot = false
+            while i < source.len() {
+                let c = source.byte(i)
+                if c >= 48u8 && c <= 57u8 {
+                    i += 1u64
+                } else if c == 46u8 && !saw_dot {
+                    saw_dot = true
+                    i += 1u64
+                } else {
+                    break
+                }
+            }
+            if i < source.len() && (source.byte(i) == 101u8 || source.byte(i) == 69u8) {
+                let exponent = i
+                i += 1u64
+                if i < source.len() && (source.byte(i) == 43u8 || source.byte(i) == 45u8) {
+                    i += 1u64
+                }
+                let digits = i
+                while i < source.len() && source.byte(i) >= 48u8 && source.byte(i) <= 57u8 {
+                    i += 1u64
+                }
+                if digits == i {
+                    i = exponent
+                }
+            }
+            tokens.push(std.text.lower(source[start..i]))
+            continue
+        }
+        if (byte >= 65u8 && byte <= 90u8) || (byte >= 97u8 && byte <= 122u8) {
+            let start = i
+            while i < source.len() {
+                let c = source.byte(i)
+                if (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) {
+                    i += 1u64
+                } else {
+                    break
+                }
+            }
+            tokens.push(std.text.lower(source[start..i]))
+            continue
+        }
+        if byte == 43u8 || byte == 45u8 || byte == 42u8 || byte == 47u8 || byte == 94u8
+            || byte == 37u8 || byte == 33u8 || byte == 40u8 || byte == 41u8 || byte == 44u8 {
+            tokens.push(source[i..i + 1u64].clone())
+            i += 1u64
+            continue
+        }
+        // Keep unknown input visible to the classifier, which can reject the whole query
+        // without accidentally treating an unrecognized identifier as calculator input.
+        let start = i
+        i += 1u64
+        while i < source.len() && !source.is_char_boundary(i) {
+            i += 1u64
+        }
+        tokens.push(source[start..i].clone())
+    }
+    tokens
+}
+
+pub fn calculator_normalize_expression(source: str) -> str {
+    calculator_serialize_tokens(calculator_tokens(source))
+}
+
+
+struct CalculatorParser {
+    tokens: Vec<str>,
+    cursor: u64,
+    percent_seen: bool,
+}
+
+priv fn calculator_syntax(move message: str) -> CalculatorError {
+    CalculatorError { kind: .Syntax, message }
+}
+
+priv fn calculator_remainder(value: f64, divisor: f64) -> f64 {
+    let remainder = if value < 0.0 { -value } else { value }
+    let magnitude = if divisor < 0.0 { -divisor } else { divisor }
+    if remainder < magnitude { return if value < 0.0 { -remainder } else { remainder } }
+    let scaled = magnitude
+    while scaled <= remainder / 2.0 { scaled *= 2.0 }
+    while scaled >= magnitude {
+        if scaled <= remainder { remainder -= scaled }
+        scaled /= 2.0
+    }
+    if value < 0.0 { -remainder } else { remainder }
+}
+
+priv fn calculator_incomplete(move message: str) -> CalculatorError {
+    CalculatorError { kind: .Incomplete, message }
+}
+
+priv fn peek_token(parser: CalculatorParser) -> Option<str> {
+    parser.tokens.get_cloned(parser.cursor)
+}
+
+priv fn parse_expression(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    let value = parse_term(mut parser)?
+    while true {
+        let token = peek_token(parser)
+        match token {
+            .Some(op) if op == "+" => {
+                parser.cursor += 1u64
+                parser.percent_seen = false
+                let right = parse_term(mut parser)?
+                value += if parser.percent_seen { value * right } else { right }
+                parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
+            }
+            .Some(op) if op == "-" => {
+                parser.cursor += 1u64
+                parser.percent_seen = false
+                let right = parse_term(mut parser)?
+                value -= if parser.percent_seen { value * right } else { right }
+                parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
+            }
+            _ => break,
+        }
+    }
+    .Ok(value)
+}
+
+priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    let value = parse_implicit_product(mut parser)?
+    while true {
+        let token = peek_token(parser)
+        match token {
+            .Some(op) if op == "*" => {
+                parser.cursor += 1u64
+                value *= parse_implicit_product(mut parser)?
+                parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
+            }
+            .Some(op) if op == "/" => {
+                parser.cursor += 1u64
+                let divisor = parse_implicit_product(mut parser)?
+                if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Division by zero" }) }
+                value /= divisor
+                parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
+            }
+            .Some(op) if op == "mod" => {
+                parser.cursor += 1u64
+                let divisor = parse_implicit_product(mut parser)?
+                if !calculator_is_finite(value) || !calculator_is_finite(divisor) {
+                    return .Err(CalculatorError { kind: .Overflow, message: "Modulo input is outside the finite range" })
+                }
+                if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Modulo by zero" }) }
+                value = calculator_remainder(value, divisor)
+                parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
+            }
+            _ => break,
+        }
+    }
+    .Ok(value)
+}
+
+priv fn parse_implicit_product(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    let value = parse_unary(mut parser)?
+    while true {
+        match peek_token(parser) {
+            .Some(next) if next == "(" || next == "pi" || next == "e"
+                || (next.len() > 0 && next.byte(0) >= 48u8 && next.byte(0) <= 57u8)
+                || next == "sqrt" || next == "cbrt" || next == "abs" || next == "sin"
+                || next == "cos" || next == "tan" => {
+                    value *= parse_unary(mut parser)?
+                    parser.percent_seen = false
+                    if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
+                },
+            _ => break,
+        }
+    }
+    .Ok(value)
+}
+
+priv fn parse_unary(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    match peek_token(parser) {
+        .Some(op) if op == "+" => {
+            parser.cursor += 1u64
+            parse_unary(mut parser)
+        }
+        .Some(op) if op == "-" => {
+            parser.cursor += 1u64
+            match parse_unary(mut parser) { .Ok(value) => .Ok(-value), .Err(error) => .Err(error) }
+        }
+        _ => parse_power(mut parser),
+    }
+}
+
+priv fn integer_power(base: f64, exponent: f64) -> Result<f64, CalculatorError> {
+    let integer = exponent.to_i64()
+    if integer.to_f64() != exponent {
+        return .Err(CalculatorError { kind: .Domain, message: "Exponent must be an integer" })
+    }
+    if integer == 0 { return .Ok(1.0) }
+    let count = if integer < 0 { (0i64 - integer).to_u64() } else { integer.to_u64() }
+    if count > 10000u64 {
+        return .Err(CalculatorError { kind: .Overflow, message: "Exponent is too large" })
+    }
+    let result = 1.0
+    for _ in 0..count {
+        result *= base
+        if !calculator_is_finite(result) {
+            return .Err(CalculatorError { kind: .Overflow, message: "Power result is outside the finite range" })
+        }
+        if result == 0.0 && base != 0.0 {
+            return .Err(CalculatorError { kind: .Overflow, message: "Power result is below the finite range" })
+        }
+    }
+    if integer < 0 {
+        if result == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Division by zero" }) }
+        .Ok(1.0 / result)
+    } else {
+        .Ok(result)
+    }
+}
+
+priv fn parse_power(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    let base = parse_postfix(mut parser)?
+    match peek_token(parser) {
+        .Some(op) if op == "^" => {
+            parser.cursor += 1u64
+            let exponent = parse_unary(mut parser)?
+            let result = integer_power(base, exponent)?
+            parser.percent_seen = false
+            .Ok(result)
+        }
+        _ => .Ok(base),
+    }
+}
+
+priv fn parse_postfix(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    let value = parse_atom(mut parser)?
+    while true {
+        match peek_token(parser) {
+            .Some(op) if op == "%" => {
+                parser.cursor += 1u64
+                value /= 100.0
+                parser.percent_seen = true
+            }
+            .Some(op) if op == "°" => {
+                parser.cursor += 1u64
+                value *= 3.141592653589793 / 180.0
+                parser.percent_seen = false
+            }
+            .Some(op) if op == "!" => {
+                parser.cursor += 1u64
+                let n = value.to_i64()
+                if n < 0 || n.to_f64() != value || n > 170 {
+                    return .Err(CalculatorError { kind: .Domain, message: "Factorial requires an integer from 0 to 170" })
+                }
+                let product = 1.0
+                for factor in 2..(n.to_u64() + 1u64) { product *= factor.to_f64() }
+                value = product
+                parser.percent_seen = false
+            }
+            _ => break,
+        }
+    }
+    .Ok(value)
+}
+
+priv fn parse_atom(mut parser: CalculatorParser) -> Result<f64, CalculatorError> {
+    match peek_token(parser) {
+        .None => .Err(calculator_incomplete("Expected a value")),
+        .Some(token) if token == "(" => {
+            parser.cursor += 1u64
+            let value = match parse_expression(mut parser) {
+                .Ok(value) => value,
+                .Err(error) => return .Err(error),
+            }
+            match peek_token(parser) {
+                .Some(close) if close == ")" => { parser.cursor += 1u64; .Ok(value) }
+                .None => .Err(calculator_incomplete("Expected closing parenthesis")),
+                _ => .Err(calculator_syntax("Expected closing parenthesis")),
+            }
+        }
+        .Some(token) if token == ")" => .Err(calculator_syntax("Unexpected closing parenthesis")),
+        .Some(token) => {
+            parser.cursor += 1u64
+            if token == "pi" { return .Ok(3.141592653589793) }
+            if token == "e" { return .Ok(2.718281828459045) }
+            let is_function = token == "sqrt" || token == "cbrt" || token == "abs"
+                || token == "round" || token == "floor" || token == "ceil" || token == "ln"
+                || token == "log" || token == "exp" || token == "sin" || token == "cos"
+                || token == "tan" || token == "asin" || token == "acos" || token == "atan"
+                || token == "sinh" || token == "cosh" || token == "tanh" || token == "asinh"
+                || token == "acosh" || token == "atanh" || token == "rad" || token == "deg"
+                || token == "min" || token == "max" || token == "mod" || token == "ncr" || token == "npr"
+            if is_function && peek_token(parser) is .Some(open) && open == "(" {
+                parser.cursor += 1u64
+                let argument = match parse_expression(mut parser) {
+                    .Ok(value) => value,
+                    .Err(error) => return .Err(error),
+                }
+                let second: Option<f64> = match peek_token(parser) {
+                    .Some(comma) if comma == "," => {
+                        parser.cursor += 1u64
+                        match parse_expression(mut parser) {
+                            .Ok(value) => .Some(value),
+                            .Err(error) => return .Err(error),
+                        }
+                    }
+                    _ => .None,
+                }
+                match peek_token(parser) {
+                    .Some(close) if close == ")" => parser.cursor += 1u64,
+                    .None => return .Err(calculator_incomplete("Expected closing parenthesis")),
+                    _ => return .Err(calculator_syntax("Expected closing parenthesis")),
+                }
+                // A percent inside a function argument is a scalar argument and must not
+                // leak into an enclosing additive expression.
+                parser.percent_seen = false
+                if second is .Some(other) { return calculator_function2(token, argument, other) }
+                return calculator_function(token, argument)
+            }
+            match try { std.num.parse_f64(token)? } catch { _ => return .Err(calculator_number_parse_error(token)) } {
+                value if calculator_is_finite(value) => .Ok(value),
+                _ => .Err(CalculatorError { kind: .Overflow, message: "Numeric literal is outside the finite range" }),
+            }
+        }
+    }
+}
+
+priv fn calculator_is_finite(value: f64) -> bool {
+    value == value && value <= 1.7976931348623157e308 && value >= -1.7976931348623157e308
+}
+
+priv fn calculator_numeric_literal(token: str) -> bool {
+    let has_digit = false
+    let has_exponent = false
+    let exponent_has_digit = false
+    for i in 0..token.len() {
+        let byte = token.byte(i)
+        if byte >= 48u8 && byte <= 57u8 {
+            has_digit = true
+            if has_exponent { exponent_has_digit = true }
+        } else if byte == 46u8 && !has_exponent {
+            continue
+        } else if byte == 101u8 && has_digit && !has_exponent {
+            has_exponent = true
+        } else if (byte == 43u8 || byte == 45u8) && has_exponent && i > 0 && token.byte(i - 1u64) == 101u8 {
+            continue
+        } else {
+            return false
+        }
+    }
+    has_digit && (!has_exponent || exponent_has_digit)
+}
+
+priv fn calculator_number_parse_error(token: str) -> CalculatorError {
+    if calculator_numeric_literal(token) {
+        CalculatorError { kind: .Overflow, message: "Numeric literal is outside the finite range" }
+    } else {
+        calculator_syntax("Expected a number")
+    }
+}
+
+priv fn calculator_sqrt(value: f64) -> f64 {
+    if value == 0.0 { return 0.0 }
+    let scaled = value
+    let scale = 0i64
+    while scaled >= 4.0 { scaled /= 4.0; scale += 1 }
+    while scaled < 1.0 { scaled *= 4.0; scale -= 1 }
+    let guess: f64 = 1.0
+    let i = 0u64
+    while i < 80u64 {
+        guess = (guess + scaled / guess) / 2.0
+        i += 1u64
+    }
+    let factor: f64 = 1.0
+    if scale > 0 { for _ in 0..scale.to_u64() { factor *= 2.0 } }
+    else { for _ in 0..(0i64 - scale).to_u64() { factor /= 2.0 } }
+    guess * factor
+}
+
+priv fn calculator_function(name: str, value: f64) -> Result<f64, CalculatorError> {
+    if !calculator_is_finite(value) {
+        return .Err(CalculatorError { kind: .Overflow, message: "Function input is outside the finite range" })
+    }
+    if name == "abs" { return .Ok(if value < 0.0 { -value } else { value }) }
+    if name == "sqrt" {
+        if value < 0.0 { return .Err(CalculatorError { kind: .Domain, message: "Square root requires a nonnegative value" }) }
+        return .Ok(calculator_sqrt(value))
+    }
+    if name == "cbrt" {
+        if value == 0.0 { return .Ok(0.0) }
+        let negative = value < 0.0
+        let scaled = if negative { -value } else { value }
+        let scale = 0i64
+        while scaled >= 1000.0 { scaled /= 1000.0; scale += 1 }
+        while scaled < 1.0 { scaled *= 1000.0; scale -= 1 }
+        let guess: f64 = 1.0
+        let i = 0u64
+        while i < 80u64 {
+            guess = (2.0 * guess + scaled / (guess * guess)) / 3.0
+            i += 1u64
+        }
+        let factor: f64 = 1.0
+        if scale > 0 { for _ in 0..scale.to_u64() { factor *= 10.0 } }
+        else { for _ in 0..(0i64 - scale).to_u64() { factor /= 10.0 } }
+        return .Ok(if negative { -guess * factor } else { guess * factor })
+    }
+    if name == "floor" { return .Ok(value.to_i64().to_f64() - if value < 0.0 && value != value.to_i64().to_f64() { 1.0 } else { 0.0 }) }
+    if name == "ceil" { return .Ok(value.to_i64().to_f64() + if value > 0.0 && value != value.to_i64().to_f64() { 1.0 } else { 0.0 }) }
+    if name == "round" { return .Ok(if value < 0.0 { (value - 0.5).to_i64().to_f64() } else { (value + 0.5).to_i64().to_f64() }) }
+    if name == "ln" || name == "log" {
+        if value <= 0.0 { return .Err(CalculatorError { kind: .Domain, message: "Logarithm requires a positive value" }) }
+        if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Logarithm input is outside the finite range" }) }
+        let result = calculator_ln(value)
+        return .Ok(if name == "log" { result / 2.302585092994046 } else { result })
+    }
+    if name == "exp" { return .Ok(calculator_exp(value)) }
+    if name == "sin" { return .Ok(calculator_sin(value)) }
+    if name == "cos" { return .Ok(calculator_cos(value)) }
+    if name == "tan" {
+        let denominator = calculator_cos(value)
+        if denominator == 0.0 { return .Err(CalculatorError { kind: .Domain, message: "Tangent is undefined" }) }
+        return .Ok(calculator_sin(value) / denominator)
+    }
+    if name == "atan" { return .Ok(calculator_atan(value)) }
+    if name == "asin" || name == "acos" {
+        if value < -1.0 || value > 1.0 { return .Err(CalculatorError { kind: .Domain, message: "Inverse trigonometric input is outside its domain" }) }
+        let angle = if value == 1.0 { 1.5707963267948966 } else if value == -1.0 { -1.5707963267948966 } else { calculator_atan(value / calculator_sqrt(1.0 - value * value)) }
+        return .Ok(if name == "acos" { 1.5707963267948966 - angle } else { angle })
+    }
+    if name == "sinh" || name == "cosh" || name == "tanh" {
+        if name == "tanh" {
+            if value > 20.0 { return .Ok(1.0) }
+            if value < -20.0 { return .Ok(-1.0) }
+            let decay = calculator_exp(-2.0 * (if value < 0.0 { -value } else { value }))
+            let result = (1.0 - decay) / (1.0 + decay)
+            return .Ok(if value < 0.0 { -result } else { result })
+        }
+        let positive = calculator_exp(value)
+        let negative = 1.0 / positive
+        if name == "sinh" { return .Ok((positive - negative) / 2.0) }
+        if name == "cosh" { return .Ok((positive + negative) / 2.0) }
+        return .Ok((positive - negative) / (positive + negative))
+    }
+    if name == "asinh" {
+        if value < 0.0 { return .Ok(-calculator_function("asinh", -value)?) }
+        if value > 1e154 { return .Ok(calculator_ln(value) + 0.6931471805599453) }
+        return .Ok(calculator_ln(value + calculator_sqrt(value * value + 1.0)))
+    }
+    if name == "acosh" {
+        if value < 1.0 { return .Err(CalculatorError { kind: .Domain, message: "acosh requires a value of at least one" }) }
+        if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "acosh input is outside the finite range" }) }
+        if value > 1e154 { return .Ok(calculator_ln(value) + 0.6931471805599453) }
+        return .Ok(calculator_ln(value + calculator_sqrt(value * value - 1.0)))
+    }
+    if name == "atanh" {
+        if value <= -1.0 || value >= 1.0 { return .Err(CalculatorError { kind: .Domain, message: "atanh input must be between -1 and 1" }) }
+        return .Ok(0.5 * calculator_ln((1.0 + value) / (1.0 - value)))
+    }
+    if name == "rad" { return .Ok(value * 3.141592653589793 / 180.0) }
+    if name == "deg" { return .Ok(value * 180.0 / 3.141592653589793) }
+    .Err(calculator_syntax("Unknown function"))
+}
+
+/// Evaluates the arithmetic subset while the public grammar is expanded in the calculator
+/// domain. Parsing is total: malformed input becomes a typed error rather than a trap.
+pub fn calculator_evaluate(source: str) -> CalculatorOutcome {
+    let parser = CalculatorParser { tokens: calculator_tokens(source), cursor: 0u64, percent_seen: false }
+    if parser.tokens.is_empty() {
+        return .Error(calculator_incomplete("Expected a value"))
+    }
+    let value = match parse_expression(mut parser) {
+        .Ok(value) => value,
+        .Err(error) => return .Error(error),
+    }
+    if !calculator_is_finite(value) {
+        return .Error(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" })
+    }
+    if parser.cursor != parser.tokens.len() {
+        return .Error(calculator_syntax("Unexpected token"))
+    }
+    let copy_value = match calculator_format(value) {
+        .Ok(text) => text,
+        .Err(error) => return .Error(error),
+    }
+    let expression = calculator_serialize_tokens(parser.tokens)
+    let id = std.bytes.Bytes.new()
+    id.push_str("calc:")
+    id.push_str(expression)
+    .Value(CalculatorValue { value, copy_value, expression, id: id.into_str() ?? "" })
+}
+
+priv fn token_ends_value(token: str) -> bool {
+    token == ")" || token == "pi" || token == "e" || token == "!" || token == "%" || token == "°"
+        || calculator_numeric_literal(token)
+}
+
+priv fn token_starts_value(token: str) -> bool {
+    token == "(" || token == "pi" || token == "e" || token == "sqrt" || token == "cbrt"
+        || token == "abs" || token == "sin" || token == "cos" || token == "tan"
+        || (token.len() > 0 && token.byte(0) >= 48u8 && token.byte(0) <= 57u8)
+}
+
+priv fn calculator_serialize_tokens(tokens: Vec<str>) -> str {
+    let output = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < tokens.len() {
+        let token = tokens[i]
+        let is_mod_call = token == "mod" && i + 1u64 < tokens.len() && tokens[i + 1u64] == "("
+            && (i == 0u64 || !token_ends_value(tokens[i - 1u64]))
+        if token == "mod" && !is_mod_call {
+            output.push_str(" mod ")
+            let end = calculator_divisor_end(tokens, i + 1u64)
+            let rhs: Vec<str> = Vec.new()
+            for j in (i + 1u64)..end { rhs.push(tokens[j].clone()) }
+            let implicit = calculator_divisor_has_implicit_product(tokens, i)
+            if implicit { output.push_byte(40u8) }
+            output.push_str(calculator_serialize_tokens(rhs))
+            if implicit { output.push_byte(41u8) }
+            i = end
+            continue
+        }
+        if token == "/" && calculator_divisor_has_implicit_product(tokens, i) {
+            let end = calculator_divisor_end(tokens, i + 1u64)
+            let divisor: Vec<str> = Vec.new()
+            for j in (i + 1u64)..end { divisor.push(tokens[j].clone()) }
+            output.push_str("/(")
+            output.push_str(calculator_serialize_tokens(divisor))
+            output.push_byte(41u8)
+            i = end
+            continue
+        }
+        if i > 0 && token_ends_value(tokens[i - 1]) && token_starts_value(token) {
+            output.push_byte(42u8)
+        }
+        if token.len() > 0 && ((token.byte(0) >= 48u8 && token.byte(0) <= 57u8) || token.byte(0) == 46u8) {
+            output.push_str(canonical_number_literal(token))
+        } else {
+            output.push_str(token)
+        }
+        i += 1u64
+    }
+    output.into_str() ?? ""
+}
+
+priv fn calculator_divisor_end(tokens: Vec<str>, start: u64) -> u64 {
+    let depth = 0u64
+    let i = start
+    let expecting_operand = true
+    while i < tokens.len() {
+        let token = tokens[i]
+        if token == "(" {
+            depth += 1u64
+            expecting_operand = true
+        } else if token == ")" {
+            if depth == 0u64 { break }
+            depth -= 1u64
+            expecting_operand = false
+        } else if depth == 0u64 && (token == "+" || token == "-") {
+            if expecting_operand || (i > start && tokens[i - 1u64] == "^") {
+                expecting_operand = true
+                i += 1u64
+                continue
+            }
+            break
+        } else if depth == 0u64 && (token == "*" || token == "/" || token == ",") {
+            break
+        } else if depth == 0u64 && token == "mod" {
+            if i + 1u64 < tokens.len() && tokens[i + 1u64] == "(" && expecting_operand {
+                expecting_operand = false
+            } else if expecting_operand {
+                expecting_operand = false
+            } else {
+                break
+            }
+        } else if token == "^" {
+            expecting_operand = true
+        } else {
+            expecting_operand = false
+        }
+        i += 1u64
+    }
+    i
+}
+
+priv fn calculator_divisor_has_implicit_product(tokens: Vec<str>, slash: u64) -> bool {
+    let start = slash + 1u64
+    let end = calculator_divisor_end(tokens, start)
+    let depth = 0u64
+    let i = start
+    while i < end {
+        let token = tokens[i]
+        if depth == 0u64 && i > start && token_ends_value(tokens[i - 1u64]) && token_starts_value(token) {
+            return true
+        }
+        if token == "(" {
+            depth += 1u64
+        } else if token == ")" {
+            depth -= 1u64
+        }
+        i += 1u64
+    }
+    false
+}
+
+priv fn canonical_mantissa(text: str) -> str {
+    let parts = text.split(".")
+    let integer = if parts.len() > 0 { parts[0] } else { "0" }
+    let fraction = if parts.len() > 1 { parts[1] } else { "" }
+    let start = 0u64
+    while start + 1u64 < integer.len() && integer.byte(start) == 48u8 { start += 1u64 }
+    let whole = if start < integer.len() { integer[start..].clone() } else { "0" }
+    let end = fraction.len()
+    while end > 0 && fraction.byte(end - 1u64) == 48u8 { end -= 1u64 }
+    if end == 0 { return whole }
+    std.text.join([whole, fraction[0..end].clone()], ".")
+}
+
+priv fn canonical_number_literal(text: str) -> str {
+    let parts = text.split("e")
+    if parts.len() < 2 { return canonical_mantissa(text) }
+    let exponent = try { std.num.parse_i64(parts[1])? } catch { _ => 0i64 }
+    let mantissa = canonical_mantissa(parts[0])
+    let exp_text = std.text.show(exponent)
+    let result = std.bytes.Bytes.new()
+    result.push_str(mantissa)
+    result.push_byte(101u8)
+    result.push_str(exp_text)
+    result.into_str() ?? ""
+}
+
+priv fn calculator_exp(value: f64) -> f64 {
+    let x = value / 256.0
+    let sum: f64 = 1.0
+    let term: f64 = 1.0
+    for i in 1..96u64 {
+        term *= x / i.to_f64()
+        sum += term
+    }
+    for _ in 0..8u64 { sum *= sum }
+    sum
+}
+
+priv fn calculator_ln(value: f64) -> f64 {
+    let x = value
+    let shifts = 0i64
+    while x > 1.5 { x /= 2.0; shifts += 1 }
+    while x < 0.75 { x *= 2.0; shifts -= 1 }
+    let z = (x - 1.0) / (x + 1.0)
+    let z2 = z * z
+    let sum = z
+    let term = z
+    for i in 1..80u64 {
+        term *= z2
+        sum += term / (2.0 * i.to_f64() + 1.0)
+    }
+    2.0 * sum + shifts.to_f64() * 0.6931471805599453
+}
+
+priv fn calculator_atan(value: f64) -> f64 {
+    if value < 0.0 { return -calculator_atan(-value) }
+    if value > 1.0 { return 1.5707963267948966 - calculator_atan(1.0 / value) }
+    let offset = if value > 0.5 { 0.7853981633974483 } else { 0.0 }
+    let x = if value > 0.5 { (value - 1.0) / (value + 1.0) } else { value }
+    let x2 = x * x
+    let sum = x
+    let term = x
+    for i in 1..100u64 {
+        term *= -x2
+        sum += term / (2.0 * i.to_f64() + 1.0)
+    }
+    offset + sum
+}
+
+priv fn calculator_sin(value: f64) -> f64 {
+    let half_pi = 1.5707963267948966
+    let quadrant = (value / half_pi).to_i64()
+    if quadrant.to_f64() * half_pi == value {
+        let reduced = quadrant % 4
+        if reduced < 0 { reduced += 4 }
+        if reduced == 0 || reduced == 2 { return 0.0 }
+        if reduced == 1 { return 1.0 }
+        if reduced == 3 { return -1.0 }
+    }
+    let tau = 6.283185307179586
+    let turns = (value / tau).to_i64().to_f64()
+    let x = value - turns * tau
+    let x2 = x * x
+    let sum = x
+    let term = x
+    for i in 1..18u64 {
+        term *= -x2 / ((2.0 * i.to_f64()) * (2.0 * i.to_f64() + 1.0))
+        sum += term
+    }
+    sum
+}
+
+priv fn calculator_cos(value: f64) -> f64 {
+    calculator_sin(value + 1.5707963267948966)
+}
+
+priv fn calculator_function2(name: str, a: f64, b: f64) -> Result<f64, CalculatorError> {
+    if !calculator_is_finite(a) || !calculator_is_finite(b) {
+        return .Err(CalculatorError { kind: .Overflow, message: "Function input is outside the finite range" })
+    }
+    if name != "min" && name != "max" && name != "mod" && name != "ncr" && name != "npr" {
+        return .Err(calculator_syntax("Function expects one argument"))
+    }
+    if name == "min" { return .Ok(if a < b { a } else { b }) }
+    if name == "max" { return .Ok(if a > b { a } else { b }) }
+    if name == "mod" {
+        if b == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Modulo by zero" }) }
+        return .Ok(calculator_remainder(a, b))
+    }
+    let n = a.to_i64()
+    let r = b.to_i64()
+    if n < 0 || r < 0 || r > n || n > 170 || n.to_f64() != a || r.to_f64() != b {
+        return .Err(CalculatorError { kind: .Domain, message: "Combinatorics requires integers with 0 <= r <= n <= 170" })
+    }
+    let product = 1.0
+    let start = if name == "npr" { n - r + 1 } else { n - r + 1 }
+    for i in start..(n + 1) { product *= i.to_f64() }
+    if name == "ncr" {
+        for i in 2..(r + 1) { product /= i.to_f64() }
+    } else if name != "npr" {
+        return .Err(calculator_syntax("Unknown function"))
+    }
+    .Ok(product)
+}
+
+/// Canonical result text: twelve significant digits, plain decimal notation, and a
+/// deliberately bounded display/copy range.
+pub fn calculator_format(value: f64) -> Result<str, CalculatorError> {
+    if !calculator_is_finite(value) || (value != 0.0 && (value < 1e-9 && value > -1e-9 || value >= 1e15 || value <= -1e15)) {
+        return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the supported range" })
+    }
+    if value == 0.0 { return .Ok("0") }
+    let negative = value < 0.0
+    let magnitude = if negative { -value } else { value }
+    let exponent = 0i64
+    let unit = 1.0
+    while magnitude / unit >= 10.0 { unit *= 10.0; exponent += 1 }
+    while magnitude / unit < 1.0 { unit /= 10.0; exponent -= 1 }
+    let scale: f64 = 1.0
+    if exponent < 11 { for _ in 0..(11i64 - exponent).to_u64() { scale *= 10.0 } }
+    else { for _ in 0..(exponent - 11).to_u64() { scale /= 10.0 } }
+    let rounded = (magnitude * scale + 0.5).to_u64()
+    if rounded >= 1000000000000u64 { rounded = rounded / 10u64; exponent += 1 }
+    let digits = std.text.show(rounded)
+    let padded = std.bytes.Bytes.new()
+    for _ in digits.len()..12u64 { padded.push_byte(48u8) }
+    padded.push_str(digits)
+    let significant = padded.into_str() ?? ""
+    let body = std.bytes.Bytes.new()
+    if negative { body.push_byte(45u8) }
+    if exponent >= 11 {
+        body.push_str(significant)
+        for _ in 0..(exponent - 11).to_u64() { body.push_byte(48u8) }
+    } else if exponent >= 0 {
+        let split = (exponent + 1).to_u64()
+        body.push_bytes(std.bytes.of_str(significant[0..split]))
+        if split < 12u64 {
+            body.push_byte(46u8)
+            body.push_bytes(std.bytes.of_str(significant[split..12u64]))
+        }
+    } else {
+        body.push_str("0.")
+        for _ in 0..(0i64 - exponent - 1).to_u64() { body.push_byte(48u8) }
+        body.push_str(significant)
+    }
+    let rendered = body.into_str() ?? "0"
+    if rendered.contains(".") {
+        while rendered.ends_with("0") { rendered = rendered[0..rendered.len() - 1].clone() }
+        if rendered.ends_with(".") { rendered = rendered[0..rendered.len() - 1].clone() }
+    }
+    .Ok(rendered)
+}
+
+priv fn calculator_identifier_allowed(token: str) -> bool {
+    token == "pi" || token == "e" || token == "sqrt" || token == "cbrt" || token == "abs"
+        || token == "round" || token == "floor" || token == "ceil" || token == "min" || token == "max"
+        || token == "mod" || token == "ncr" || token == "npr" || token == "ln" || token == "log"
+        || token == "exp" || token == "sin" || token == "cos" || token == "tan" || token == "asin"
+        || token == "acos" || token == "atan" || token == "sinh" || token == "cosh" || token == "tanh"
+        || token == "asinh" || token == "acosh" || token == "atanh" || token == "rad" || token == "deg"
+}
+
+priv fn calculator_query_expression(text: str) -> Option<str> {
+    if normalize_calculator_phrase(text) is .Some(expression) && calculator_tokens_valid(expression) {
+        let lowered_tokens = calculator_tokens(expression)
+        let lowered_signal = false
+        for token in lowered_tokens {
+            if token == "+" || token == "-" || token == "*" || token == "/" || token == "^"
+                || token == "!" || token == "%" || token == "°"
+                || calculator_identifier_allowed(token) || calculator_numeric_literal(token) {
+                lowered_signal = true
+            }
+        }
+        if lowered_signal { return .Some(expression) }
+    }
+    let tokens = calculator_tokens(text)
+    if tokens.is_empty() { return .None }
+    let signal = false
+    let depth = 0i64
+    for token in tokens {
+        if token == "+" || token == "-" || token == "*" || token == "/" || token == "^"
+            || token == "!" || token == "%" || token == "°" {
+            signal = true
+        } else if token == "(" {
+            depth += 1
+        } else if token == ")" {
+            if depth == 0 { signal = true } else { depth -= 1 }
+        } else if token == "," {
+            continue
+        } else if calculator_identifier_allowed(token) {
+            signal = true
+        } else if calculator_numeric_literal(token) {
+            signal = true
+        } else {
+            return .None
+        }
+    }
+    if signal { .Some(text.trim()) } else { .None }
+}
+
+priv fn calculator_tokens_valid(text: str) -> bool {
+    let tokens = calculator_tokens(text)
+    if tokens.is_empty() { return false }
+    for token in tokens {
+        if token == "+" || token == "-" || token == "*" || token == "/" || token == "^"
+            || token == "!" || token == "%" || token == "°" || token == "(" || token == ")" || token == "," {
+            continue
+        }
+        if calculator_identifier_allowed(token) { continue }
+        if calculator_numeric_literal(token) { continue }
+        return false
+    }
+    true
+}
+
+/// Builds the deterministic leading query item, suppressing only end-of-input incomplete
+/// expressions while returning completed parse/evaluation failures as error rows.
+pub fn calculator_query_item(text: str) -> Option<QueryResult> {
+    let lowered = match calculator_query_expression(text) {
+        .Some(expression) => expression,
+        .None => return .None,
+    }
+    match calculator_evaluate(lowered) {
+        .Value(value) => .Some(QueryResult {
+            id: value.id.clone(),
+            kind: "calculator",
+            title: value.copy_value.clone(),
+            subtitle: value.expression.clone(),
+            path: "",
+            score: 0,
+            actions: ["copy"],
+            default_action: "copy",
+            status: .Some("ok"),
+            copy_value: .Some(value.copy_value.clone()),
+        }),
+        .Error(error) if error.kind == .Incomplete => .None,
+        .Error(error) => {
+            let expression = calculator_normalize_expression(lowered)
+            let id = std.bytes.Bytes.new()
+            id.push_str("calc:error:")
+            id.push_str(expression)
+            .Some(QueryResult {
+                id: id.into_str() ?? "calc:error:",
+                kind: "calculator",
+                title: error.message,
+                subtitle: expression,
+                path: "",
+                score: 0,
+                actions: [],
+                default_action: "",
+                status: .Some("error"),
+                copy_value: .None,
+            })
+        }
+    }
+}

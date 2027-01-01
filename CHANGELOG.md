@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 calendar versioning: `YYYY.MDD.P` for stable releases and `YYYY.MDD.P-beta.N` for betas. See
 [CONTRIBUTING.md](CONTRIBUTING.md#versioning-and-releases) for the version rules.
 
+## [2027.101.0-beta.0] - 2027-01-01
+
+### Added
+
+- V1.2 numeric calculator in the launcher with a pure Blood expression parser/evaluator,
+  deterministic Spanish and English math phrases, scientific functions, percentage and degree
+  handling, clear invalid-input results, and Enter-to-copy behavior.
+- Calculator RPC and panel coverage, OpenSpec behavior/design artifacts, and release benchmark
+  results in `bench/results/2027-01-01-v1-2-calculator.md`.
+
+### Changed
+
+- App search remains unchanged for non-calculator input; symbolic calculus and graphing remain
+  possible future enhancements if graphing becomes a product goal.
+
 ## [2026.1231.0-beta.0] - 2026-12-31
 
 ### Added

@@ -11,7 +11,15 @@ pub fn query_apps(text: str, limit: Option<u64>) -> Vec<bloodstream_engine.core.
     }
     let entries = bloodstream_engine.core.ports.AppCatalog.entries()
     let scored = bloodstream_engine.core.ports.Ranker.score(trimmed, entries)
-    bloodstream_engine.core.domain.finalize_query(trimmed, mut scored, limit)
+    let app_items = bloodstream_engine.core.domain.finalize_query(trimmed, mut scored, .None)
+    let calculator = bloodstream_engine.core.domain.calculator_query_item(trimmed)
+    let cap = bloodstream_engine.core.domain.resolve_limit(limit)
+    let output: Vec<bloodstream_engine.core.domain.QueryResult> = Vec.with_capacity(cap)
+    let offset = if calculator is .Some(_) { 1u64 } else { 0u64 }
+    if calculator is .Some(item) && cap > 0 { output.push(item) }
+    let remaining = if cap > offset { cap - offset } else { 0u64 }
+    for i in 0..std.num.min(remaining, app_items.len()) { output.push(app_items[i].clone()) }
+    output
 }
 
 pub fn run_action(item_id: str, action: str) -> bloodstream_engine.core.domain.ActionOutcome

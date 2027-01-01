@@ -1,6 +1,6 @@
 # ROADMAP — Bloodstream
 
-> Last updated: 2026-12-31 · Status: draft v0.2 (vertical-slice delivery)
+> Last updated: 2027-01-01 · Status: draft v0.2 (vertical-slice delivery)
 > Related docs: [FEATURES.md](FEATURES.md) · [DESIGN.md](DESIGN.md) · [adr/](adr/README.md)
 
 ## Vision
@@ -179,13 +179,15 @@ launching apps after V1.1 and gains one capability per slice.
 | Status | Slice | Outcome / human demo | Features | Evidence / exit criteria |
 |--------|-------|----------------------|----------|--------------------------|
 | `[x]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
-| `[ ]` | **V1.2 Calculator** | Typing an arithmetic expression shows the result in the panel; Enter copies it; invalid input shows a clean error. | L-11 | Own parser in Blood (no `eval`), unit/property tests; demo expressions with parentheses, `%`, functions. |
+| `[x]` | **V1.2 Calculator** | Typing an arithmetic expression shows the result in the panel; Enter copies it; invalid input shows a clean error. | L-11 | Own parser in Blood (no `eval`), unit/property tests; expressions, parentheses, `%`, functions, Spanish/English phrases, error handling, and copy demo passed 2027-01-01. Numeric scalar results only; symbolic calculus and graphing remain possible future enhancements if graphing becomes a product goal. |
 | `[ ]` | **V1.3 Settings, hotkey & launch at login** | Minimal settings window; change the global hotkey; toggle launch at login; both persist across restarts. | L-01, S-01, S-02 | Demo hotkey change and login toggle; persistence tests; hotkey reloads without relaunching. |
 | `[ ]` | **V1.4 Built-in commands** | Built-in commands searchable in the panel: open settings, restart engine, reveal selected app in Finder, quit app. | L-05 | Demo each command from the panel; failure paths show an error/toast. |
 | `[ ]` | **V1.5 Usage-aware ranking** | Frequently and recently used apps/commands rise in results; usage survives engine and app restarts. | L-06 | Demo ordering changes after use; `bsqlite` persistence and ranker policy tests. |
 
 **V1.1 closing note (2027-01-01):** Product implementation, automated verification, and release measurements complete; the human demo checklist (task 6.1) and visual/accessibility sign-off (task 6.2, including VoiceOver, Spaces/second monitor, appearance and Reduce Motion/Transparency checks) passed on 2027-01-01. Slice marked `[x]`.
-`engine/` is the single hexagonal Blood package (`bloodstream_engine`, toolchain `0.0.26`,
+
+**V1.2 closing note (2027-01-01):** Numeric calculator implementation and automated verification complete; the user-tested demo passed for expressions, functions, power, Spanish aliases, errors, and Enter-to-copy. Symbolic calculus and graphing remain possible future enhancements if graphing becomes a product goal. Slice marked `[x]`.
+`engine/` is the single hexagonal Blood package (`bloodstream_engine`, toolchain `0.0.30`,
 `2026.1231.0-beta.0`) with app-only `system.hello`/`system.ping`/`query`/`action.run`, product
 SQLite schema `1` (`meta` + `usage`, `0700`/`0600`, newer-schema rejection), and RPC contract
 fixtures; `blood check`/`blood test` passed 51/51. `apps/macos/` is the SwiftPM product shell with
@@ -261,8 +263,9 @@ no credits, no accounts managed by Bloodstream. The app remains fully functional
 | `[ ]` | **V4.3 Context & local history** | Attach active selection, clipboard, or file paths with a preview of what will be sent; local deletable conversation history. | A-02, A-04 | Demo attaching selection/clipboard/path with preview; delete history; history persists locally and never syncs. |
 | `[ ]` | **V4.4 `ai.ask` for extensions + ask-AI example** | Host function `ai.ask` under permission `ai.provider` with first-use confirmation; fails with `AI_NOT_CONFIGURED` when no provider; third example extension. | A-05, X-10 | Demo ask-AI extension with and without provider; permission denial test; prompt shown before sending. |
 | `[ ]` | **V4.5 MCP client (optional)** | User-configured MCP servers expose tools to chat via `pkg/mcp`. | A-06 | Optional as time allows; demo with one configured MCP server. |
+| `[ ]` | **V4.6 Semantic math via AI (optional)** | Open-ended/contextual natural-language calculations (multi-clause word problems, free-form tips/taxes/discounts phrasing, unsupported languages) delegated to the configured provider as an optional intent; deterministic expressions and ES/EN math phrases keep using the V1.2 calculator; hidden or explained with no provider configured. | A-13; L-11 follow-up | Demo verbose math prompt with a configured provider and clean zero-provider fallback; no network or provider use when calculator handles the input; fixture tests. |
 
-**Exit criteria:** slices V4.1–V4.4 done (V4.5 optional): H4 validated in the product; streaming
+**Exit criteria:** slices V4.1–V4.4 done (V4.5–V4.6 optional): H4 validated in the product; streaming
 responses, working cancellation, no credentials stored by Bloodstream, at least two providers
 tested manually, and a clean experience with zero providers configured.
 
@@ -300,6 +303,20 @@ without sustained CPU spikes > 5%; no index data loss across restarts.
 
 **Exit criteria:** ad-hoc zip installable build with working opt-in updater; manual QA checklist passed; 0 open P0/P1 bugs;
 ADRs updated and a 1.x roadmap sketched.
+
+---
+
+## Post-1.0 — Conversions (L-12) `[ ]`
+
+**Objective:** extend the calculator beyond expressions into conversions, keeping the core app
+offline unless the user explicitly triggers a network action.
+
+| Status | Slice | Outcome / human demo | Features | Evidence / exit criteria |
+|--------|-------|----------------------|----------|--------------------------|
+| `[ ]` | **V7.1 Unit conversion** | Offline unit conversions (length, mass, temperature, data, time, etc.) from the panel; deterministic parsing and formatting consistent with V1.2 calculator. | L-12 (offline part) | Demo representative unit conversions; accuracy corpus green; no network. |
+| `[ ]` | **V7.2 Currency & live conversion** | Currency rates and other live conversions only on explicit user action with opt-in network per RNF-09; clear source/date and offline fallback/error. | L-12 (live part); RNF-09 | Demo opt-in conversion and offline error; no request without explicit action; privacy review. |
+
+**Exit criteria:** L-12 done; unit/currency corpus green; no network without explicit user action.
 
 ---
 

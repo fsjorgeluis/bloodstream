@@ -134,6 +134,35 @@ test "golden error responses and standard codes" {
     }
 }
 
+test "calculator query contract emits canonical success and error items" {
+    provide { TestCatalog(fixture_entries(), true), TestRanker, TestUsageStore } {
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"query\",\"params\":{\"text\":\"2+2\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":31,\"result\":{\"items\":[{\"id\":\"calc:2+2\",\"kind\":\"calculator\",\"title\":\"4\",\"subtitle\":\"2+2\",\"path\":\"\",\"score\":0,\"actions\":[\"copy\"],\"defaultAction\":\"copy\",\"status\":\"ok\",\"copyValue\":\"4\"}]}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"query\",\"params\":{\"text\":\"1/0\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":32,\"result\":{\"items\":[{\"id\":\"calc:error:1/0\",\"kind\":\"calculator\",\"title\":\"Division by zero\",\"subtitle\":\"1/0\",\"path\":\"\",\"score\":0,\"actions\":[],\"defaultAction\":\"\",\"status\":\"error\"}]}}"
+        for (id, query, expected) in [(44u64, "cuanto es 2 mas 2", "calc:2+2"), (45u64, "square root of 81", "calc:sqrt(81)"), (46u64, "sin(30 grados)", "calc:sin(30°)")] {
+            let response = call("{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"query\",\"params\":{\"text\":\"${query}\"}}")
+            assert response.contains("\"id\":\"${expected}\"")
+        }
+        for (id, query) in [(33u64, "2+*3"), (34u64, ")"), (35u64, "sqrt(1,2)")] {
+            let response = call("{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"query\",\"params\":{\"text\":\"${query}\"}}")
+            assert response.contains("\"kind\":\"calculator\"")
+            assert response.contains("\"status\":\"error\"")
+            assert response.contains("\"id\":\"calc:error:")
+        }
+        for (id, query) in [(36u64, "2+"), (37u64, "sin("), (38u64, "(2+3"), (39u64, "2++")] {
+            assert call("{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"query\",\"params\":{\"text\":\"${query}\"}}") ==
+                "{\"jsonrpc\":\"2.0\",\"id\":${id},\"result\":{\"items\":[]}}"
+        }
+        for (id, query) in [(40u64, "calc"), (41u64, "ter"), (42u64, "foo(1)")] {
+            let response = call("{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"query\",\"params\":{\"text\":\"${query}\"}}")
+            assert !response.contains("\"kind\":\"calculator\"")
+        }
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":43,\"method\":\"query\",\"params\":{\"text\":\"20% de 150\",\"limit\":1}}")
+            .contains("\"id\":\"calc:20%*150\"")
+    }
+}
+
 test "hello and ping validate params" {
     provide { TestCatalog(fixture_entries(), true), TestRanker, TestUsageStore } {
         assert call("{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"system.hello\"}") ==
