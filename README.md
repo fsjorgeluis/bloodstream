@@ -6,18 +6,7 @@
   </picture>
 </p>
 
-<p align="center">
-  <a href="https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml">
-    <img src="https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI">
-  </a>
-  <a href="https://github.com/fsjorgeluis/bloodstream/releases">
-    <img src="https://img.shields.io/github/v/release/fsjorgeluis/bloodstream?include_prereleases&label=release" alt="Latest release">
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT">
-  </a>
-  <img src="https://img.shields.io/badge/platform-macOS%2015%2B%20Apple%20Silicon-lightgrey" alt="Platform">
-</p>
+[![CI](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/fsjorgeluis/bloodstream?include_prereleases&label=release)](https://github.com/fsjorgeluis/bloodstream/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Platform](https://img.shields.io/badge/platform-macOS%2015%2B%20Apple%20Silicon-lightgrey)
 
 # Bloodstream
 
