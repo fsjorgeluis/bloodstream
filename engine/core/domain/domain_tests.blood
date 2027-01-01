@@ -381,6 +381,16 @@ test "calculator serialization preserves modulo boundaries" {
         }
         .Error(_) => assert false,
     }
+    match calculator_evaluate("pi mod pi") {
+        .Value(value) => {
+            assert value.expression == "pi mod pi"
+            match calculator_evaluate(value.expression) {
+                .Value(round_trip) => assert round_trip.value == value.value,
+                .Error(_) => assert false,
+            }
+        }
+        .Error(_) => assert false,
+    }
     match calculator_evaluate("10 mod 2(3)") {
         .Value(value) => {
             assert value.expression == "10 mod (2*(3))"
