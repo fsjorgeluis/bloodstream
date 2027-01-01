@@ -8,6 +8,14 @@ pub fn default_roots() -> Vec<str> needs { std.sys.Env } {
     if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() {
         roots.push(std.path.join(home, "Applications"))
     }
+    // Test-only seam for headless E2E fixtures: never set in normal app/engine runs.
+    if std.sys.Env.var("BLOODSTREAM_E2E_APP_DIRS") is .Some(extra) && !extra.is_empty() {
+        for part in std.text.split(extra, ":") {
+            if !part.is_empty() {
+                roots.push(part.clone())
+            }
+        }
+    }
     roots
 }
 

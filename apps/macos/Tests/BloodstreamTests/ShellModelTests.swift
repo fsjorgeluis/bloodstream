@@ -135,6 +135,24 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(PanelSelection.clamped(current: 0, delta: 1, count: 2), 1)
     }
 
+    func testAppDefaultsResolveIsolatedSuiteAndAcceptedGeneration() throws {
+        let suite = "com.bloodstream.e2e.tests.\(UUID().uuidString)"
+        let isolated = AppDefaults.resolve(environment: [AppDefaults.e2eSuiteEnvironmentKey: suite])
+        XCTAssertFalse(isolated === UserDefaults.standard)
+        XCTAssertTrue(AppDefaults.resolve(environment: [:]) === UserDefaults.standard)
+
+        let session = QuerySession()
+        XCTAssertEqual(session.generation, 0)
+        XCTAssertEqual(session.acceptedGeneration, -1)
+        _ = session.textChanged("term")
+        XCTAssertEqual(session.generation, 1)
+        XCTAssertEqual(session.acceptedGeneration, -1)
+        XCTAssertTrue(session.accept(generation: 1, items: [try sampleApp()]))
+        XCTAssertEqual(session.acceptedGeneration, 1)
+        XCTAssertFalse(session.accept(generation: 0, items: []))
+        XCTAssertEqual(session.acceptedGeneration, 1)
+    }
+
     func testCanonicalCopyAndAccessibilityLabels() {
         XCTAssertEqual(PanelStrings.searchPlaceholder, "Search applications…")
         XCTAssertEqual(PanelStrings.searchAccessibilityLabel, "Search applications")

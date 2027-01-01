@@ -10,15 +10,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let benchmarkMode = CommandLine.arguments.contains("--benchmark-panel")
         || ProcessInfo.processInfo.environment["BLOODSTREAM_BENCH_MODE"] == "panel"
     private var benchmarkStarted = false
+    private let e2eScenario: String? = {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: "--e2e"), index + 1 < args.count else { return nil }
+        let value = args[index + 1]
+        return value.isEmpty ? nil : value
+    }()
+    private var e2eDriver: UIE2EDriver?
+
+    private var isE2EMode: Bool { e2eScenario != nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        setupStatusItem()
+        if !isE2EMode {
+            setupStatusItem()
+        }
 
         let client = EngineClient(engineURL: EngineClient.defaultEngineURL())
         engineClient = client
         let panel = PanelController(engineClient: client)
         panelController = panel
+
+        if let scenario = e2eScenario {
+            let env = ProcessInfo.processInfo.environment
+            let outPath = env["BLOODSTREAM_E2E_OUT"]
+                ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("bloodstream-e2e-ui")
+            let outURL = URL(fileURLWithPath: outPath, isDirectory: true)
+            try? FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+            let driver = UIE2EDriver(
+                panel: panel,
+                engineClient: client,
+                scenario: scenario,
+                defaults: AppDefaults.resolve(environment: env),
+                outDir: outURL
+            )
+            e2eDriver = driver
+            client.onReady = { [weak self] in
+                self?.failureAlertShown = false
+                self?.e2eDriver?.engineBecameReady()
+            }
+            client.onFailure = { [weak self] error, _ in
+                self?.e2eDriver?.engineFailed(error)
+            }
+            driver.begin()
+            client.start()
+            return
+        }
 
         client.onReady = { [weak self] in
             guard let self else { return }

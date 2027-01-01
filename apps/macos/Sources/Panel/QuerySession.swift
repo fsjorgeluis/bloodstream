@@ -13,6 +13,7 @@ struct QueryUpdate: Equatable {
 
 final class QuerySession {
     private(set) var generation: Int = 0
+    private(set) var acceptedGeneration: Int = -1
     private(set) var currentText: String = ""
     private(set) var results: [AppResult] = []
     private(set) var displayState: QueryDisplayState = .blank
@@ -45,6 +46,7 @@ final class QuerySession {
     @discardableResult
     func accept(generation responseGeneration: Int, items: [AppResult]) -> Bool {
         guard responseGeneration == generation else { return false }
+        acceptedGeneration = responseGeneration
         results = items
         displayState = items.isEmpty ? .noResults : .results
         return true

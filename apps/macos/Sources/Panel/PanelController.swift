@@ -414,6 +414,92 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
         togglePanel()
     }
 
+    private var e2eSuppressResignKeyHide = false
+
+    func e2eIsPanelVisible() -> Bool {
+        panel.isVisible
+    }
+
+    func e2eSetSuppressResignKeyHide(_ suppress: Bool) {
+        e2eSuppressResignKeyHide = suppress
+        if suppress {
+            removeOutsideClickMonitors()
+        }
+    }
+
+    func e2eFlowBarState() -> PanelFlowBarState {
+        let selected = tableView.selectedRow
+        let items = querySession.results
+        guard selected >= 0, selected < items.count else { return presentation.flowBar }
+        let item = items[selected]
+        if item.kind == "calculator" {
+            return item.status == "ok" ? .calculatorResult : .calculatorError
+        }
+        return presentation.flowBar
+    }
+
+    func e2ePanelWindowNumber() -> Int {
+        panel.windowNumber
+    }
+
+    func e2eQueryText() -> String {
+        querySession.currentText
+    }
+
+    func e2eResults() -> [AppResult] {
+        querySession.results
+    }
+
+    func e2eGeneration() -> Int {
+        querySession.generation
+    }
+
+    func e2eAcceptedGeneration() -> Int {
+        querySession.acceptedGeneration
+    }
+
+    func e2eDisplayState() -> QueryDisplayState {
+        querySession.displayState
+    }
+
+    func e2eSelectedRow() -> Int {
+        tableView.selectedRow
+    }
+
+    func e2ePresentation() -> PanelPresentation {
+        presentation
+    }
+
+    /// Drives the real search-field delegate path used by typing and returns the query generation.
+    @discardableResult
+    func e2eSetSearchText(_ text: String) -> Int {
+        searchArea.textField.stringValue = text
+        controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: searchArea.textField))
+        return querySession.generation
+    }
+
+    func e2eMoveSelection(by delta: Int) {
+        moveSelection(by: delta)
+    }
+
+    func e2eActivateSelected() {
+        activateSelected()
+    }
+
+    func e2eCancel() {
+        panel.onCancel?()
+    }
+
+    func e2eSnapshotPNG(to path: String) -> Bool {
+        guard let view = panel.contentView else { return false }
+        let bounds = view.bounds
+        guard bounds.width > 0, bounds.height > 0,
+              let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return false }
+        view.cacheDisplay(in: bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        return (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil
+    }
+
     func benchmarkHide() {
         hidePanel(restoreFocus: false)
     }
@@ -541,6 +627,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
 
     private func installOutsideClickMonitors() {
         removeOutsideClickMonitors()
+        if e2eSuppressResignKeyHide { return }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
             guard let self else { return event }
@@ -570,7 +657,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if isHiding || isPresentingAlert { return }
+        if isHiding || isPresentingAlert || e2eSuppressResignKeyHide { return }
         hidePanel(restoreFocus: false)
     }
 
