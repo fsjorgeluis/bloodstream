@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-[![CI](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/fsjorgeluis/bloodstream?include_prereleases&label=release)](https://github.com/fsjorgeluis/bloodstream/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Platform](https://img.shields.io/badge/platform-macOS%2015%2B%20Apple%20Silicon-lightgrey) [![Lua 5.1](https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua&logoColor=white)](https://www.lua.org/)
+[![CI](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/fsjorgeluis/bloodstream?include_prereleases&label=release)](https://github.com/fsjorgeluis/bloodstream/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Platform](https://img.shields.io/badge/platform-macOS%2015%2B%20Apple%20Silicon-lightgrey) [![Swift 6.4](https://img.shields.io/badge/Swift-6.4-F05138?logo=swift&logoColor=white)](https://www.swift.org/) [![Blood 0.0.30](https://img.shields.io/badge/Blood-0.0.30-8B0000)](https://blood-lang.org/) [![Lua 5.1](https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua&logoColor=white)](https://www.lua.org/)
 
 # Bloodstream
 
