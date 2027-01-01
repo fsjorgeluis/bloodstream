@@ -192,7 +192,11 @@ priv fn add_bundle(
     mut out: Vec<bloodstream_engine.core.domain.AppEntry>,
     languages: Vec<str>,
 ) needs { std.sys.Fs } {
-    let canonical = try { std.sys.Fs.resolve(path)? } catch { e => { let _ = e; path.clone() } }
+    let canonical = try { std.sys.Fs.resolve(path)? } catch { e => { let _ = e; return } }
+    let stat = try { std.sys.Fs.stat(canonical.clone())? } catch { e => { let _ = e; return } }
+    if stat.kind != .Dir {
+        return
+    }
     if seen.contains(canonical) {
         return
     }

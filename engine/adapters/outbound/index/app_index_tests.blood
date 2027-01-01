@@ -40,12 +40,14 @@ test "scan discovers nested apps skips hidden symlinks and ignores missing roots
             let external = std.path.join(root, "External")
             let external_app = std.path.join(external, "Safari.app")
             let link_app = std.path.join(apps, "Linked.app")
+            let broken_link = std.path.join(apps, "Broken.app")
             std.sys.Fs.make_dir_all(terminal)?
             std.sys.Fs.make_dir_all(nested_contents)?
             std.sys.Fs.make_dir_all(monitor)?
             std.sys.Fs.make_dir_all(hidden_app)?
             std.sys.Fs.make_dir_all(external_app.clone())?
             std.sys.Fs.symlink(external_app.clone(), link_app)?
+            std.sys.Fs.symlink("/definitely/missing/Broken.app".clone(), broken_link)?
 
             let roots: Vec<str> = []
             roots.push(apps.clone())
@@ -60,6 +62,7 @@ test "scan discovers nested apps skips hidden symlinks and ignores missing roots
             let found_monitor = false
             let found_hidden = false
             let found_linked = false
+            let found_broken = false
             for entry in entries {
                 if entry.path == terminal_canonical {
                     terminal_count += 1
@@ -80,6 +83,7 @@ test "scan discovers nested apps skips hidden symlinks and ignores missing roots
                     assert entry.subtitle == "Utilities"
                 }
                 if entry.title == "Hidden" { found_hidden = true }
+                if entry.title == "Broken" { found_broken = true }
                 if entry.path == external_canonical {
                     found_linked = true
                     assert entry.id == "app:${external_canonical}"
@@ -91,6 +95,7 @@ test "scan discovers nested apps skips hidden symlinks and ignores missing roots
             assert found_monitor
             assert !found_hidden
             assert found_linked
+            assert !found_broken
             true
         })?;
         assert done
