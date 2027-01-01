@@ -32,3 +32,11 @@ executable, and documented here as they are added.
 
 Developer ID signing and notarization are deferred (see ROADMAP V6.3, which adds the updater's
 release-manifest signing/verification scripts).
+
+## Test hygiene
+
+Every test/benchmark script must not leave residue in persistent locations outside the repo
+(`~/Applications`, `/Applications`, `~/Library`, `/Library`, LaunchAgents, login items, TCC or
+preferences). Use repo-local scratch under `.build/tmp/` (or ephemeral `$TMPDIR`) and clean it on
+`EXIT`/`INT`/`TERM`/`HUP`. Product Bloodstream data under `~/Library/Application Support/Bloodstream`
+is the app's own data, not test residue.

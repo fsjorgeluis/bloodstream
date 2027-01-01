@@ -11,8 +11,17 @@ engine_bin="$repo/.build/product/engine/bloodstream-engine"
 mkdir -p "$(dirname "$engine_bin")"
 (cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine_bin" >/dev/null)
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-engine-contract.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+tmp_root="$repo/.build/tmp"
+mkdir -p "$tmp_root"
+tmp="$(mktemp -d "$tmp_root/bs-engine-contract.XXXXXX")"
+cleanup() {
+  rm -rf "$tmp"
+  rmdir "$tmp_root" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 python3 - "$engine_bin" "$tmp/data" "$product_version" "$blood_version" <<'PY'
 import json, os, subprocess, sys, time

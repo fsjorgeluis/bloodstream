@@ -36,8 +36,17 @@ fi
 mkdir -p "$(dirname "$engine_bin")"
 (cd "$engine_dir" && blood build bloodstream_engine.app.main --release -o "$engine_bin" >/dev/null)
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-verify-state.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+tmp_root="$repo/.build/tmp"
+mkdir -p "$tmp_root"
+tmp="$(mktemp -d "$tmp_root/bs-verify-state.XXXXXX")"
+cleanup() {
+  rm -rf "$tmp"
+  rmdir "$tmp_root" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 data_dir="$tmp/data"
 
 python3 - "$engine_bin" "$data_dir" "$product_version" "$blood_version" <<'PY'

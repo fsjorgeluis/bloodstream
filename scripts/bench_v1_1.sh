@@ -30,6 +30,28 @@ ensure_app() {
 }
 
 stamp="$(date +%Y%m%d-%H%M%S)"
+tmp_root="$repo/.build/tmp"
+tmp_data=""
+app_pid=""
+engine_pid=""
+cleanup() {
+  if [[ -n "$app_pid" ]] && kill -0 "$app_pid" 2>/dev/null; then
+    kill "$app_pid" 2>/dev/null || true
+    wait "$app_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$engine_pid" ]] && kill -0 "$engine_pid" 2>/dev/null; then
+    kill "$engine_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$tmp_data" ]]; then
+    rm -rf "$tmp_data"
+  fi
+  rmdir "$tmp_root" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+mkdir -p "$tmp_root"
 
 case "$mode" in
   snapshot)
@@ -52,13 +74,20 @@ case "$mode" in
     runs="${BENCH_RUNS:-100}"
     out="$raw_dir/panel-$stamp.jsonl"
     ensure_app
-    tmp_data="$(mktemp -d "${TMPDIR:-/tmp}/bs-panel-data.XXXXXX")"
-    trap 'rm -rf "$tmp_data"' EXIT
+    tmp_data="$(mktemp -d "$tmp_root/bs-panel-data.XXXXXX")"
     BLOODSTREAM_DATA_DIR="$tmp_data/data" \
     BLOODSTREAM_BENCH_MODE=panel \
     BLOODSTREAM_BENCH_RUNS="$runs" \
     BLOODSTREAM_BENCH_OUT="$out" \
-      "$app/Contents/MacOS/Bloodstream" >/dev/null 2>"$tmp_data/stderr.log"
+      "$app/Contents/MacOS/Bloodstream" >/dev/null 2>"$tmp_data/stderr.log" &
+    app_pid=$!
+    rc=0
+    wait "$app_pid" || rc=$?
+    app_pid=""
+    if [[ "$rc" -ne 0 ]]; then
+      cat "$tmp_data/stderr.log" >&2 || true
+      exit "$rc"
+    fi
     if [[ ! -s "$out" ]]; then
       echo "panel benchmark produced no output" >&2
       cat "$tmp_data/stderr.log" >&2 || true
@@ -102,15 +131,22 @@ PY
     duration="${SOAK_SECONDS:-3600}"
     out="$raw_dir/app-soak-$stamp.jsonl"
     ensure_app
-    tmp_data="$(mktemp -d "${TMPDIR:-/tmp}/bs-app-soak.XXXXXX")"
-    trap 'rm -rf "$tmp_data"' EXIT
+    tmp_data="$(mktemp -d "$tmp_root/bs-app-soak.XXXXXX")"
     BLOODSTREAM_DATA_DIR="$tmp_data/data" \
     BLOODSTREAM_BENCH_MODE=panel \
     BLOODSTREAM_BENCH_SECONDS="$duration" \
     BLOODSTREAM_BENCH_INTERVAL_MS="${SOAK_INTERVAL_MS:-250}" \
     BLOODSTREAM_BENCH_RUNS=100000000 \
     BLOODSTREAM_BENCH_OUT="$out" \
-      "$app/Contents/MacOS/Bloodstream" >/dev/null 2>"$tmp_data/stderr.log"
+      "$app/Contents/MacOS/Bloodstream" >/dev/null 2>"$tmp_data/stderr.log" &
+    app_pid=$!
+    rc=0
+    wait "$app_pid" || rc=$?
+    app_pid=""
+    if [[ "$rc" -ne 0 ]]; then
+      cat "$tmp_data/stderr.log" >&2 || true
+      exit "$rc"
+    fi
     if [[ ! -s "$out" ]]; then
       echo "app soak produced no output" >&2
       cat "$tmp_data/stderr.log" >&2 || true
@@ -134,8 +170,7 @@ PY
     wait_seconds="${APP_IDLE_WAIT:-300}"
     out="$raw_dir/idle-app-$stamp.jsonl"
     ensure_app
-    tmp_data="$(mktemp -d "${TMPDIR:-/tmp}/bs-idle-app.XXXXXX")"
-    trap 'kill "$app_pid" ${engine_pid:-} 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; rm -rf "$tmp_data"' EXIT
+    tmp_data="$(mktemp -d "$tmp_root/bs-idle-app.XXXXXX")"
     BLOODSTREAM_DATA_DIR="$tmp_data/data" "$app/Contents/MacOS/Bloodstream" >/dev/null 2>"$tmp_data/stderr.log" &
     app_pid=$!
     sleep 2

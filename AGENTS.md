@@ -65,6 +65,14 @@ all synchronized manifests. OpenSpec is `1.9.0`; target macOS 15+ Apple Silicon.
 - **Never commit:** `.local/` (raw benchmarks, baselines, research), credentials, API keys, or
   provider secrets. Never store or log credentials in app/engine code. Product build outputs
   (`dist/`, `.build/`) are gitignored.
+- **No test residue in persistent locations outside the repo:** every test, benchmark, or manual
+  check that writes to persistent machine locations (`~/Applications`, `/Applications`,
+  `~/Library`, `/Library`, LaunchAgents, login items, TCC/preferences, or similar) must record
+  and remove it on success, failure, and `SIGINT`/`SIGTERM` (`trap`/`finally`), then verify no
+  leftovers remain. `$TMPDIR`/`/tmp` are ephemeral and may be used as scratch, but persistent
+  paths must never be left behind; never install fixtures into `/Applications`. Product
+  Bloodstream data under `~/Library/Application Support/Bloodstream` is the application's own
+  data, not test residue.
 - **Approval required:** new dependencies, schema/migrations, protocol methods or error codes,
   engine FFI, and scope beyond the active slice. `no unsafe`; engine FFI only with an ADR.
 - **Naming:** never mention third-party launcher names or "the reference app/product" in docs,
