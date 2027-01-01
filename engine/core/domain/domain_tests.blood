@@ -268,10 +268,14 @@ test "calculator applies additive percentage semantics" {
         .Value(value) => assert value.value == 100.2,
         .Error(_) => assert false,
     }
+    match calculator_evaluate("100+10%^2") {
+        .Value(value) => assert value.value == 100.01,
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator reports domain and overflow errors" {
-    for expression in ["sqrt(-1)", "ln(0)", "ln(10^400)", "cbrt(10^400)", "asinh(10^400)", "asin(2)", "1e309"] {
+    for expression in ["sqrt(-1)", "ln(0)", "ln(10^400)", "cbrt(10^400)", "asinh(10^400)", "10^-400", "min(10^400,1)", "asin(2)", "1e309"] {
         match calculator_evaluate(expression) {
             .Error(_) => assert true,
             .Value(_) => assert false,
@@ -311,6 +315,14 @@ test "calculator serialization groups implicit multiplication after division" {
         .Value(value) => assert value.value == 3.0 && value.expression == "6/sqrt(4)",
         .Error(_) => assert false,
     }
+    match calculator_evaluate("6/(2)(3)") {
+        .Value(value) => assert value.value == 1.0 && value.expression == "6/((2)*(3))",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("max(6/2(1+2),4)") {
+        .Value(value) => assert value.value == 4.0 && value.expression == "max(6/(2*(1+2)),4)",
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator covers trigonometric hyperbolic and angle conversion functions" {
@@ -335,7 +347,7 @@ test "calculator covers trigonometric hyperbolic and angle conversion functions"
     }
 }
 
-test "calculator cube root scales its iteration and handles zero" {
+test "calculator roots scale their iterations and handle zero" {
     match calculator_evaluate("cbrt(0)") {
         .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
         .Error(_) => assert false,
@@ -346,6 +358,10 @@ test "calculator cube root scales its iteration and handles zero" {
     }
     match calculator_evaluate("cbrt(-27)") {
         .Value(value) => assert value.value > -3.000001 && value.value < -2.999999,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("sqrt(1e60)/1e30") {
+        .Value(value) => assert value.value > 0.999999 && value.value < 1.000001,
         .Error(_) => assert false,
     }
 }
@@ -390,6 +406,11 @@ test "calculator phrase normalization lowers required Spanish and English phrase
     assert (normalize_calculator_phrase("2 al cuadrado") ?? "") == "2^2"
     assert (normalize_calculator_phrase("2 elevado a la 2") ?? "") == "2^2"
     assert (normalize_calculator_phrase("square root of 81") ?? "") == "sqrt(81)"
+    assert (normalize_calculator_phrase("square root of (9)") ?? "") == "sqrt((9))"
+    match calculator_evaluate_phrase("square root of (9)") {
+        .Some(.Value(value)) => assert value.value == 3.0,
+        _ => assert false,
+    }
     assert (normalize_calculator_phrase("20 por ciento de 150") ?? "") == "20%*150"
     assert (normalize_calculator_phrase("sin(30 grados)") ?? "") == "sin(30°)"
 }

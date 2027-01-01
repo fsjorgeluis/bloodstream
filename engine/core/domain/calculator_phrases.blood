@@ -260,7 +260,9 @@ pub fn normalize_calculator_phrase(text: str) -> Option<str> {
         || numbered.starts_with("seno de ") || numbered.starts_with("coseno de ")
         || numbered.starts_with("tangente de ") || numbered.starts_with("arcotangente de ")
         || numbered.starts_with("arcoseno de ") || numbered.starts_with("arcocoseno de ")
-    if phrase_call && !expression.ends_with(")") { expression.push(")") }
+    // Close each generated phrase call independently of parentheses already present in
+    // its operand; an operand's closing delimiter does not close the function we inserted.
+    if phrase_call { expression.push(")") }
     if expression.is_empty() || expression == input { .None } else { .Some(expression) }
 }
 

@@ -202,6 +202,12 @@ priv fn integer_power(base: f64, exponent: f64) -> Result<f64, CalculatorError> 
     let result = 1.0
     for _ in 0..count {
         result *= base
+        if !calculator_is_finite(result) {
+            return .Err(CalculatorError { kind: .Overflow, message: "Power result is outside the finite range" })
+        }
+        if result == 0.0 && base != 0.0 {
+            return .Err(CalculatorError { kind: .Overflow, message: "Power result is below the finite range" })
+        }
     }
     if integer < 0 {
         if result == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Division by zero" }) }
@@ -217,7 +223,9 @@ priv fn parse_power(mut parser: CalculatorParser) -> Result<f64, CalculatorError
         .Some(op) if op == "^" => {
             parser.cursor += 1u64
             let exponent = parse_unary(mut parser)?
-            integer_power(base, exponent)
+            let result = integer_power(base, exponent)?
+            parser.percent_seen = false
+            .Ok(result)
         }
         _ => .Ok(base),
     }
@@ -320,13 +328,20 @@ priv fn calculator_is_finite(value: f64) -> bool {
 
 priv fn calculator_sqrt(value: f64) -> f64 {
     if value == 0.0 { return 0.0 }
-    let guess: f64 = if value > 1.0 { value } else { 1.0 }
+    let scaled = value
+    let scale = 0i64
+    while scaled >= 4.0 { scaled /= 4.0; scale += 1 }
+    while scaled < 1.0 { scaled *= 4.0; scale -= 1 }
+    let guess: f64 = 1.0
     let i = 0u64
     while i < 80u64 {
-        guess = (guess + value / guess) / 2.0
+        guess = (guess + scaled / guess) / 2.0
         i += 1u64
     }
-    guess
+    let factor: f64 = 1.0
+    if scale > 0 { for _ in 0..scale.to_u64() { factor *= 2.0 } }
+    else { for _ in 0..(0i64 - scale).to_u64() { factor /= 2.0 } }
+    guess * factor
 }
 
 priv fn calculator_function(name: str, value: f64) -> Result<f64, CalculatorError> {
@@ -449,8 +464,7 @@ priv fn calculator_serialize_tokens(tokens: Vec<str>) -> str {
     let i = 0u64
     while i < tokens.len() {
         let token = tokens[i]
-        if token == "/" && i + 2u64 < tokens.len()
-            && token_ends_value(tokens[i + 1u64]) && token_starts_value(tokens[i + 2u64]) {
+        if token == "/" && calculator_divisor_has_implicit_product(tokens, i) {
             let end = calculator_divisor_end(tokens, i + 1u64)
             let divisor: Vec<str> = Vec.new()
             for j in (i + 1u64)..end { divisor.push(tokens[j].clone()) }
@@ -483,12 +497,34 @@ priv fn calculator_divisor_end(tokens: Vec<str>, start: u64) -> u64 {
         } else if token == ")" {
             if depth == 0u64 { break }
             depth -= 1u64
-        } else if depth == 0u64 && (token == "+" || token == "-" || token == "*" || token == "/" || token == "mod") {
+        } else if depth == 0u64 && (token == "+" || token == "-" || token == "*" || token == "/" || token == "mod" || token == ",") {
             break
         }
         i += 1u64
     }
     i
+}
+
+priv fn calculator_divisor_has_implicit_product(tokens: Vec<str>, slash: u64) -> bool {
+    let start = slash + 1u64
+    if start + 1u64 < tokens.len() && token_ends_value(tokens[start]) && token_starts_value(tokens[start + 1u64]) {
+        return true
+    }
+    if start >= tokens.len() || tokens[start] != "(" { return false }
+    let depth = 0u64
+    let i = start
+    while i < tokens.len() {
+        if tokens[i] == "(" {
+            depth += 1u64
+        } else if tokens[i] == ")" {
+            depth -= 1u64
+            if depth == 0u64 {
+                return i + 1u64 < tokens.len() && token_starts_value(tokens[i + 1u64])
+            }
+        }
+        i += 1u64
+    }
+    false
 }
 
 priv fn canonical_mantissa(text: str) -> str {
