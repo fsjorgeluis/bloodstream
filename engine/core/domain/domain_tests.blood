@@ -295,6 +295,8 @@ test "calculator formatter rounds to twelve significant plain decimal digits" {
     assert calculator_format(-0.0).unwrap_or("bad") == "0"
     assert calculator_format(100000000000.5).unwrap_or("bad") == "100000000001"
     assert calculator_format(-100000000000.5).unwrap_or("bad") == "-100000000001"
+    assert calculator_format(100000000134.5).unwrap_or("bad") == "100000000135"
+    assert calculator_format(-100000000134.5).unwrap_or("bad") == "-100000000135"
 }
 
 test "calculator remainder retains low bits for large dividends" {
@@ -305,6 +307,10 @@ test "calculator remainder retains low bits for large dividends" {
     match calculator_evaluate("1e17 mod 3") {
         .Value(value) => assert value.value == 1.0,
         .Error(_) => assert false,
+    }
+    match calculator_evaluate("exp(1000) mod 3") {
+        .Error(error) => assert error.kind == .Overflow,
+        .Value(_) => assert false,
     }
 }
 

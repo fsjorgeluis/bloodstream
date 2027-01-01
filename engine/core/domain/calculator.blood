@@ -164,6 +164,9 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
             .Some(op) if op == "mod" => {
                 parser.cursor += 1u64
                 let divisor = parse_implicit_product(mut parser)?
+                if !calculator_is_finite(value) || !calculator_is_finite(divisor) {
+                    return .Err(CalculatorError { kind: .Overflow, message: "Modulo input is outside the finite range" })
+                }
                 if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Modulo by zero" }) }
                 value = calculator_remainder(value, divisor)
                 parser.percent_seen = false
@@ -738,7 +741,10 @@ pub fn calculator_format(value: f64) -> Result<str, CalculatorError> {
     let unit = 1.0
     while magnitude / unit >= 10.0 { unit *= 10.0; exponent += 1 }
     while magnitude / unit < 1.0 { unit /= 10.0; exponent -= 1 }
-    let rounded = (magnitude / unit * 100000000000.0 + 0.5).to_u64()
+    let scale: f64 = 1.0
+    if exponent < 11 { for _ in 0..(11i64 - exponent).to_u64() { scale *= 10.0 } }
+    else { for _ in 0..(exponent - 11).to_u64() { scale /= 10.0 } }
+    let rounded = (magnitude * scale + 0.5).to_u64()
     if rounded >= 1000000000000u64 { rounded = rounded / 10u64; exponent += 1 }
     let digits = std.text.show(rounded)
     let padded = std.bytes.Bytes.new()
