@@ -275,7 +275,7 @@ test "calculator applies additive percentage semantics" {
 }
 
 test "calculator reports domain and overflow errors" {
-    for expression in ["sqrt(-1)", "ln(0)", "ln(10^400)", "cbrt(10^400)", "asinh(10^400)", "10^-400", "min(10^400,1)", "asin(2)", "1e309"] {
+    for expression in ["sqrt(-1)", "ln(0)", "ln(10^400)", "cbrt(10^400)", "asinh(10^400)", "10^-400", "min(10^400,1)", "min(1e308*10,1)", "asin(2)", "1e309"] {
         match calculator_evaluate(expression) {
             .Error(_) => assert true,
             .Value(_) => assert false,
@@ -323,6 +323,18 @@ test "calculator serialization groups implicit multiplication after division" {
         .Value(value) => assert value.value == 4.0 && value.expression == "max(6/(2*(1+2)),4)",
         .Error(_) => assert false,
     }
+    match calculator_evaluate("6/sqrt(4)(3)") {
+        .Value(value) => assert value.value == 1.0 && value.expression == "6/(sqrt(4)*(3))",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/2(3)^-1") {
+        .Value(value) => assert value.value > 8.999999 && value.value < 9.000001 && value.expression == "6/(2*(3)^-1)",
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("6/-2(3)") {
+        .Value(value) => assert value.value == -1.0 && value.expression == "6/(-2*(3))",
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator covers trigonometric hyperbolic and angle conversion functions" {
@@ -366,7 +378,7 @@ test "calculator roots scale their iterations and handle zero" {
     }
 }
 
-test "calculator inverse hyperbolic sine preserves odd symmetry at large magnitude" {
+test "calculator inverse hyperbolic functions stay stable at large magnitude" {
     match calculator_evaluate("asinh(-1000000000)") {
         .Value(value) => assert value.value > -21.416414 && value.value < -21.416413,
         .Error(_) => assert false,
@@ -374,6 +386,24 @@ test "calculator inverse hyperbolic sine preserves odd symmetry at large magnitu
     match calculator_evaluate("asinh(-1e200)") {
         .Value(value) => assert value.value < -461.0 && value.value > -462.0,
         .Error(_) => assert false,
+    }
+    match calculator_evaluate("acosh(1e200)") {
+        .Value(value) => assert value.value > 461.0 && value.value < 462.0,
+        .Error(_) => assert false,
+    }
+}
+
+test "calculator query keeps overflowing numeric literals as error rows" {
+    match calculator_query_item("1e309") {
+        .Some(item) => {
+            assert item.kind == "calculator"
+            match item.status {
+                .Some(status) => assert status == "error",
+                .None => assert false,
+            }
+            assert item.copy_value.is_none()
+        }
+        .None => assert false,
     }
 }
 
@@ -409,6 +439,18 @@ test "calculator phrase normalization lowers required Spanish and English phrase
     assert (normalize_calculator_phrase("square root of (9)") ?? "") == "sqrt((9))"
     match calculator_evaluate_phrase("square root of (9)") {
         .Some(.Value(value)) => assert value.value == 3.0,
+        _ => assert false,
+    }
+    match calculator_evaluate_phrase("2 plus square root of 9") {
+        .Some(.Value(value)) => assert value.value == 5.0,
+        _ => assert false,
+    }
+    match calculator_evaluate_phrase("square root of square root of 81") {
+        .Some(.Value(value)) => assert value.value == 3.0,
+        _ => assert false,
+    }
+    match calculator_evaluate_phrase("cube root of cube root of 512") {
+        .Some(.Value(value)) => assert value.value == 2.0,
         _ => assert false,
     }
     assert (normalize_calculator_phrase("20 por ciento de 150") ?? "") == "20%*150"

@@ -255,14 +255,14 @@ pub fn normalize_calculator_phrase(text: str) -> Option<str> {
         .replace(" de ", " * ")
         .replace(" of ", " * ")
         .replace(" ", "")
-    let phrase_call = numbered.starts_with("square root of ") || numbered.starts_with("raiz cuadrada de ")
-        || numbered.starts_with("cube root of ") || numbered.starts_with("raiz cubica de ")
-        || numbered.starts_with("seno de ") || numbered.starts_with("coseno de ")
-        || numbered.starts_with("tangente de ") || numbered.starts_with("arcotangente de ")
-        || numbered.starts_with("arcoseno de ") || numbered.starts_with("arcocoseno de ")
-    // Close each generated phrase call independently of parentheses already present in
-    // its operand; an operand's closing delimiter does not close the function we inserted.
-    if phrase_call { expression.push(")") }
+    let generated_calls = 0u64
+    for phrase in ["square root of ", "raiz cuadrada de ", "cube root of ", "raiz cubica de ", "seno de ", "coseno de ", "tangente de ", "arcotangente de ", "arcoseno de ", "arcocoseno de "] {
+        let pieces = numbered.split(phrase)
+        if pieces.len() > 1 { generated_calls += pieces.len() - 1u64 }
+    }
+    // Close every call introduced by phrase lowering. An operand's own closing delimiter
+    // does not close the function, and nested phrases can introduce more than one call.
+    for _ in 0..generated_calls { expression.push(")") }
     if expression.is_empty() || expression == input { .None } else { .Some(expression) }
 }
 

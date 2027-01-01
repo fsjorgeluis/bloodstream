@@ -113,6 +113,7 @@ priv fn parse_expression(mut parser: CalculatorParser) -> Result<f64, Calculator
                 let right = parse_term(mut parser)?
                 value += if parser.percent_seen { value * right } else { right }
                 parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
             }
             .Some(op) if op == "-" => {
                 parser.cursor += 1u64
@@ -120,6 +121,7 @@ priv fn parse_expression(mut parser: CalculatorParser) -> Result<f64, Calculator
                 let right = parse_term(mut parser)?
                 value -= if parser.percent_seen { value * right } else { right }
                 parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
             }
             _ => break,
         }
@@ -136,6 +138,7 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                 parser.cursor += 1u64
                 value *= parse_implicit_product(mut parser)?
                 parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
             }
             .Some(op) if op == "/" => {
                 parser.cursor += 1u64
@@ -143,6 +146,7 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                 if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Division by zero" }) }
                 value /= divisor
                 parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
             }
             .Some(op) if op == "mod" => {
                 parser.cursor += 1u64
@@ -151,6 +155,7 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                 let quotient = (value / divisor).to_i64().to_f64()
                 value -= quotient * divisor
                 parser.percent_seen = false
+                if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
             }
             _ => break,
         }
@@ -168,6 +173,7 @@ priv fn parse_implicit_product(mut parser: CalculatorParser) -> Result<f64, Calc
                 || next == "cos" || next == "tan" => {
                     value *= parse_unary(mut parser)?
                     parser.percent_seen = false
+                    if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
                 },
             _ => break,
         }
@@ -314,7 +320,7 @@ priv fn parse_atom(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                 if second is .Some(other) { return calculator_function2(token, argument, other) }
                 return calculator_function(token, argument)
             }
-            match try { std.num.parse_f64(token)? } catch { _ => return .Err(calculator_syntax("Expected a number")) } {
+            match try { std.num.parse_f64(token)? } catch { _ => return .Err(calculator_number_parse_error(token)) } {
                 value if calculator_is_finite(value) => .Ok(value),
                 _ => .Err(CalculatorError { kind: .Overflow, message: "Numeric literal is outside the finite range" }),
             }
@@ -324,6 +330,36 @@ priv fn parse_atom(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
 
 priv fn calculator_is_finite(value: f64) -> bool {
     value == value && value <= 1.7976931348623157e308 && value >= -1.7976931348623157e308
+}
+
+priv fn calculator_numeric_literal(token: str) -> bool {
+    let has_digit = false
+    let has_exponent = false
+    let exponent_has_digit = false
+    for i in 0..token.len() {
+        let byte = token.byte(i)
+        if byte >= 48u8 && byte <= 57u8 {
+            has_digit = true
+            if has_exponent { exponent_has_digit = true }
+        } else if byte == 46u8 && !has_exponent {
+            continue
+        } else if byte == 101u8 && has_digit && !has_exponent {
+            has_exponent = true
+        } else if (byte == 43u8 || byte == 45u8) && has_exponent && i > 0 && token.byte(i - 1u64) == 101u8 {
+            continue
+        } else {
+            return false
+        }
+    }
+    has_digit && (!has_exponent || exponent_has_digit)
+}
+
+priv fn calculator_number_parse_error(token: str) -> CalculatorError {
+    if calculator_numeric_literal(token) {
+        CalculatorError { kind: .Overflow, message: "Numeric literal is outside the finite range" }
+    } else {
+        calculator_syntax("Expected a number")
+    }
 }
 
 priv fn calculator_sqrt(value: f64) -> f64 {
@@ -409,6 +445,7 @@ priv fn calculator_function(name: str, value: f64) -> Result<f64, CalculatorErro
     if name == "acosh" {
         if value < 1.0 { return .Err(CalculatorError { kind: .Domain, message: "acosh requires a value of at least one" }) }
         if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "acosh input is outside the finite range" }) }
+        if value > 1e154 { return .Ok(calculator_ln(value) + 0.6931471805599453) }
         return .Ok(calculator_ln(value + calculator_sqrt(value * value - 1.0)))
     }
     if name == "atanh" {
@@ -498,6 +535,10 @@ priv fn calculator_divisor_end(tokens: Vec<str>, start: u64) -> u64 {
             if depth == 0u64 { break }
             depth -= 1u64
         } else if depth == 0u64 && (token == "+" || token == "-" || token == "*" || token == "/" || token == "mod" || token == ",") {
+            if (token == "+" || token == "-") && (i == start || tokens[i - 1u64] == "^") {
+                i += 1u64
+                continue
+            }
             break
         }
         i += 1u64
@@ -507,22 +548,33 @@ priv fn calculator_divisor_end(tokens: Vec<str>, start: u64) -> u64 {
 
 priv fn calculator_divisor_has_implicit_product(tokens: Vec<str>, slash: u64) -> bool {
     let start = slash + 1u64
-    if start + 1u64 < tokens.len() && token_ends_value(tokens[start]) && token_starts_value(tokens[start + 1u64]) {
-        return true
-    }
-    if start >= tokens.len() || tokens[start] != "(" { return false }
-    let depth = 0u64
-    let i = start
-    while i < tokens.len() {
-        if tokens[i] == "(" {
-            depth += 1u64
-        } else if tokens[i] == ")" {
-            depth -= 1u64
-            if depth == 0u64 {
-                return i + 1u64 < tokens.len() && token_starts_value(tokens[i + 1u64])
+    let first = start
+    if first < tokens.len() && (tokens[first] == "+" || tokens[first] == "-") { first += 1u64 }
+    if first >= tokens.len() { return false }
+    let token = tokens[first]
+    let function_call = token == "sqrt" || token == "cbrt" || token == "abs" || token == "sin"
+        || token == "cos" || token == "tan"
+    let open: Option<u64> = if token == "(" { .Some(first) }
+        else if function_call && first + 1u64 < tokens.len() && tokens[first + 1u64] == "(" { .Some(first + 1u64) }
+        else { .None }
+    if open is .Some(open_index) {
+        let depth = 0u64
+        let i = open_index
+        while i < tokens.len() {
+            if tokens[i] == "(" {
+                depth += 1u64
+            } else if tokens[i] == ")" {
+                depth -= 1u64
+                if depth == 0u64 {
+                    return i + 1u64 < tokens.len() && token_starts_value(tokens[i + 1u64])
+                }
             }
+            i += 1u64
         }
-        i += 1u64
+        return false
+    }
+    if first + 1u64 < tokens.len() && token_ends_value(tokens[first]) && token_starts_value(tokens[first + 1u64]) {
+        return true
     }
     false
 }
@@ -624,6 +676,9 @@ priv fn calculator_cos(value: f64) -> f64 {
 }
 
 priv fn calculator_function2(name: str, a: f64, b: f64) -> Result<f64, CalculatorError> {
+    if !calculator_is_finite(a) || !calculator_is_finite(b) {
+        return .Err(CalculatorError { kind: .Overflow, message: "Function input is outside the finite range" })
+    }
     if name != "min" && name != "max" && name != "mod" && name != "ncr" && name != "npr" {
         return .Err(calculator_syntax("Function expects one argument"))
     }
@@ -716,9 +771,7 @@ priv fn calculator_query_expression(text: str) -> Option<str> {
             signal = true
         } else if calculator_identifier_allowed(token) {
             signal = true
-        } else if token.len() > 0 && ((token.byte(0) >= 48u8 && token.byte(0) <= 57u8) || token.byte(0) == 46u8) {
-            let parsed = try { std.num.parse_f64(token)? } catch { _ => return .None }
-            if !calculator_is_finite(parsed) { return .None }
+        } else if calculator_numeric_literal(token) {
             signal = true
         } else {
             return .None
@@ -736,10 +789,7 @@ priv fn calculator_tokens_valid(text: str) -> bool {
             continue
         }
         if calculator_identifier_allowed(token) { continue }
-        if token.len() > 0 && ((token.byte(0) >= 48u8 && token.byte(0) <= 57u8) || token.byte(0) == 46u8) {
-            let _parsed = try { std.num.parse_f64(token)? } catch { _ => return false }
-            continue
-        }
+        if calculator_numeric_literal(token) { continue }
         return false
     }
     true
