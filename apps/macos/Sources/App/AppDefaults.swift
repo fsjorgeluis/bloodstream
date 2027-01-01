@@ -4,13 +4,16 @@ import Foundation
 /// launches point at an isolated suite supplied by the harness so tests never touch real state.
 enum AppDefaults {
     static let e2eSuiteEnvironmentKey = "BLOODSTREAM_E2E_DEFAULTS_SUITE"
+    static let e2eSuitePrefix = "com.bloodstream.e2e."
 
     static func resolve(environment: [String: String] = ProcessInfo.processInfo.environment) -> UserDefaults {
         isolated(environment: environment) ?? .standard
     }
 
     static func isolated(environment: [String: String] = ProcessInfo.processInfo.environment) -> UserDefaults? {
-        guard let suite = environment[e2eSuiteEnvironmentKey], !suite.isEmpty else { return nil }
+        guard let suite = environment[e2eSuiteEnvironmentKey],
+              suite.hasPrefix(e2eSuitePrefix),
+              suite.count > e2eSuitePrefix.count else { return nil }
         return UserDefaults(suiteName: suite)
     }
 }
@@ -45,7 +48,7 @@ enum E2EIsolation {
         }
         guard let suite = environment[AppDefaults.e2eSuiteEnvironmentKey], !suite.isEmpty,
               AppDefaults.isolated(environment: environment) != nil else {
-            return "\(AppDefaults.e2eSuiteEnvironmentKey) must name an isolated defaults suite"
+            return "\(AppDefaults.e2eSuiteEnvironmentKey) must name a run-specific \(AppDefaults.e2eSuitePrefix)* defaults suite"
         }
         if let appDirs = environment[appDirsKey], !appDirs.isEmpty {
             for part in appDirs.split(separator: ":", omittingEmptySubsequences: true) where !isTemporary(String(part)) {

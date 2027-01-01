@@ -25,6 +25,68 @@ LIMMITATIONS = (
     "Requires a logged-in macOS GUI session; screenshots are best-effort evidence."
 )
 
+CLIPBOARD_HELPER_SOURCE = r"""
+#import <AppKit/AppKit.h>
+#import <Foundation/Foundation.h>
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        if (argc < 2) return 2;
+        NSString *command = [NSString stringWithUTF8String:argv[1]];
+        NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+        if ([command isEqualToString:@"snapshot"]) {
+            NSMutableArray *items = [NSMutableArray array];
+            for (NSPasteboardItem *item in [pasteboard pasteboardItems] ?: @[]) {
+                NSMutableDictionary *types = [NSMutableDictionary dictionary];
+                for (NSPasteboardType type in item.types) {
+                    NSData *data = [item dataForType:type];
+                    if (data != nil) {
+                        types[type] = [data base64EncodedStringWithOptions:0];
+                    }
+                }
+                [items addObject:@{@"types": types}];
+            }
+            NSDictionary *snapshot = @{@"changeCount": @(pasteboard.changeCount), @"items": items};
+            NSError *error = nil;
+            NSData *json = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:&error];
+            if (json == nil) return 3;
+            [[NSFileHandle fileHandleWithStandardOutput] writeData:json];
+            return 0;
+        }
+        if ([command isEqualToString:@"changecount"]) {
+            printf("%ld\n", (long)pasteboard.changeCount);
+            return 0;
+        }
+        if ([command isEqualToString:@"restore"]) {
+            NSData *input = [[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile];
+            NSError *error = nil;
+            id parsed = [NSJSONSerialization JSONObjectWithData:input options:0 error:&error];
+            if (![parsed isKindOfClass:[NSDictionary class]]) return 4;
+            NSArray *items = parsed[@"items"];
+            if (![items isKindOfClass:[NSArray class]]) return 4;
+            [pasteboard clearContents];
+            NSMutableArray *restored = [NSMutableArray array];
+            for (NSDictionary *entry in items) {
+                NSDictionary *types = entry[@"types"];
+                NSPasteboardItem *item = [[NSPasteboardItem alloc] init];
+                for (NSString *type in types) {
+                    NSString *encoded = types[type];
+                    NSData *data = [[NSData alloc] initWithBase64EncodedString:encoded options:0];
+                    if (data != nil) [item setData:data forType:type];
+                }
+                [restored addObject:item];
+            }
+            if (restored.count > 0) {
+                BOOL ok = [pasteboard writeObjects:restored];
+                if (!ok) return 5;
+            }
+            return 0;
+        }
+        return 2;
+    }
+}
+"""
+
 
 def run(ctx: RunContext) -> None:
     runner = ctx.runner
@@ -65,21 +127,53 @@ def run(ctx: RunContext) -> None:
     ui_out.mkdir(parents=True, exist_ok=True)
 
     real_defaults_before = _defaults_export("com.bloodstream.app")
-    clipboard_before = _clipboard_text()
+    clipboard_helper = _create_clipboard_helper(work / "clipboard-helper-tool")
+    clipboard_snapshot = _clipboard_snapshot(clipboard_helper) if clipboard_helper is not None else None
+    runner.check(
+        "clipboard snapshot helper available (preserves all pasteboard item types)",
+        clipboard_helper is not None and clipboard_snapshot is not None,
+    )
+    clipboard_arm_path = ui_out / "clipboard-arm.json"
 
     cleanup_state = {"fixture": False, "suite": False, "engine_pids": set()}
-    clipboard_state = {"driver_restored": False, "done": False}
+    clipboard_state = {
+        "driver_attempted": False,
+        "driver_safe": False,
+        "done": False,
+        "fallback_status": "not_checked",
+    }
 
     def cleanup_clipboard_fallback() -> None:
         if clipboard_state["done"]:
             return
         clipboard_state["done"] = True
-        if clipboard_state["driver_restored"]:
+        if clipboard_state["driver_safe"]:
+            clipboard_state["fallback_status"] = "driver_restored"
             return
-        current = _clipboard_text()
-        if current != clipboard_before:
-            # Forced-exit fallback: text-only in-memory snapshot kept by the host.
-            _set_clipboard_text(clipboard_before)
+        if clipboard_state["driver_attempted"]:
+            clipboard_state["fallback_status"] = "driver_restore_failed"
+            return
+        if not clipboard_arm_path.is_file():
+            clipboard_state["fallback_status"] = "no_driver_write"
+            return
+        if clipboard_helper is None or clipboard_snapshot is None:
+            clipboard_state["fallback_status"] = "helper_unavailable"
+            return
+        try:
+            arm = json.loads(clipboard_arm_path.read_text(encoding="utf-8"))
+            expected_change_count = int(arm["changeCount"])
+        except Exception:
+            clipboard_state["fallback_status"] = "arm_unreadable"
+            return
+        current_change_count = _clipboard_change_count(clipboard_helper)
+        if current_change_count is None:
+            clipboard_state["fallback_status"] = "inspection_failed"
+            return
+        if current_change_count != expected_change_count:
+            clipboard_state["fallback_status"] = "newer_copy_preserved"
+            return
+        restored = _clipboard_restore(clipboard_helper, clipboard_snapshot)
+        clipboard_state["fallback_status"] = "restored" if restored else "restore_failed"
 
     def cleanup_fixture() -> None:
         if cleanup_state["fixture"]:
@@ -227,10 +321,13 @@ def run(ctx: RunContext) -> None:
             runner.check(f"ui driver: {step.get('name', 'unnamed step')}", bool(step.get("passed")))
         driver_passed = bool(final_report.get("passed"))
         runner.check("UI driver report passed", driver_passed)
-        clipboard_state["driver_restored"] = any(
-            step.get("name") == "clipboard restored to pre-run value" and bool(step.get("passed"))
-            for step in final_report["steps"]
+        clipboard_step = next(
+            (step for step in final_report["steps"] if step.get("name") == "clipboard restored to pre-run value"),
+            None,
         )
+        if clipboard_step is not None:
+            clipboard_state["driver_attempted"] = True
+            clipboard_state["driver_safe"] = bool(clipboard_step.get("passed"))
         runner.note(f"screenshots captured: {len(copied_screenshots)} (best-effort evidence)")
     else:
         runner.fail("UI driver report passed")
@@ -290,14 +387,17 @@ def run(ctx: RunContext) -> None:
     real_defaults_after = _defaults_export("com.bloodstream.app")
     runner.check("real com.bloodstream.app defaults unchanged", real_defaults_before == real_defaults_after)
     runner.check("isolated defaults suite domain removed with no plist residue", not suite_plist.exists() and _defaults_domain_absent(suite_name))
-    runner.check("temp fixture LaunchServices registration removed", not _launchservices_mentions(fixture_bundle_id, str(fixture_app)))
+    ls_mentioned, ls_error = _launchservices_status(fixture_bundle_id, str(fixture_app))
+    runner.check("LaunchServices inspection succeeded", ls_mentioned is not None)
+    if ls_error:
+        runner.note(ls_error)
+    runner.check("temp fixture LaunchServices registration removed", ls_mentioned is False)
 
     cleanup_clipboard_fallback()
-    clipboard_after = _clipboard_text()
-    runner.check(
-        "clipboard restored to pre-run value",
-        clipboard_after == clipboard_before or clipboard_state["driver_restored"],
-    )
+    clipboard_status = clipboard_state["fallback_status"]
+    clipboard_safe = clipboard_status in {"driver_restored", "restored", "newer_copy_preserved", "no_driver_write"}
+    runner.check("clipboard restored to pre-run value", clipboard_safe)
+    runner.note(f"clipboard fallback status: {clipboard_status}")
 
     runner.note(f"screenshots: {', '.join(copied_screenshots) if copied_screenshots else 'none (screen capture unavailable)'}")
 
@@ -403,19 +503,61 @@ def _any_process_matching(needle: str) -> bool:
     return any(needle in line for line in text.splitlines())
 
 
-def _clipboard_text() -> Optional[str]:
+def _create_clipboard_helper(directory: Path) -> Optional[Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    source = directory / "clipboard_helper.m"
+    binary = directory / "clipboard-helper"
+    source.write_text(CLIPBOARD_HELPER_SOURCE, encoding="utf-8")
     try:
-        result = subprocess.run(["/usr/bin/pbpaste"], capture_output=True, text=True, timeout=5)
+        result = subprocess.run(
+            ["/usr/bin/cc", "-fobjc-arc", "-framework", "AppKit", "-framework", "Foundation", str(source), "-o", str(binary)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
     except Exception:
         return None
-    return result.stdout if result.returncode == 0 else None
+    if result.returncode != 0 or not binary.is_file():
+        return None
+    binary.chmod(0o755)
+    return binary
 
 
-def _set_clipboard_text(value: Optional[str]) -> None:
+def _clipboard_snapshot(helper: Path) -> Optional[dict]:
     try:
-        subprocess.run(["/usr/bin/pbcopy"], input=value or "", text=True, timeout=5)
+        result = subprocess.run([str(helper), "snapshot"], capture_output=True, text=True, timeout=5)
+        if result.returncode != 0:
+            return None
+        parsed = json.loads(result.stdout)
     except Exception:
-        pass
+        return None
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("changeCount"), int) or not isinstance(parsed.get("items"), list):
+        return None
+    return parsed
+
+
+def _clipboard_change_count(helper: Path) -> Optional[int]:
+    try:
+        result = subprocess.run([str(helper), "changecount"], capture_output=True, text=True, timeout=5)
+        if result.returncode != 0:
+            return None
+        return int(result.stdout.strip())
+    except Exception:
+        return None
+
+
+def _clipboard_restore(helper: Path, snapshot: dict) -> bool:
+    try:
+        result = subprocess.run(
+            [str(helper), "restore"],
+            input=json.dumps(snapshot),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except Exception:
+        return False
+    return result.returncode == 0
 
 
 def _defaults_export(domain: str) -> tuple[int, str]:
@@ -428,10 +570,14 @@ def _defaults_domain_absent(domain: str) -> bool:
     return result.returncode != 0
 
 
-def _launchservices_mentions(bundle_id: str, path: str) -> bool:
+def _launchservices_status(bundle_id: str, path: str) -> tuple[Optional[bool], str]:
     try:
         result = subprocess.run([LSREGISTER, "-dump"], capture_output=True, text=True, timeout=25)
-    except Exception:
-        return False
+    except Exception as exc:
+        return None, f"lsregister -dump failed: {exc}"
+    if result.returncode != 0:
+        return None, f"lsregister -dump exited {result.returncode}"
+    if not result.stdout.strip():
+        return None, "lsregister -dump produced no output"
     output = result.stdout
-    return bundle_id in output or path in output
+    return (bundle_id in output or path in output), ""

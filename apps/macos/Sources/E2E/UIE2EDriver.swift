@@ -183,25 +183,29 @@ final class UIE2EDriver {
             let snapshot = currentPasteboardSnapshot()
             let beforeCount = pasteboard.changeCount
             panel.e2eActivateSelected()
-            let copied = await waitUntil(timeout: 2) {
-                NSPasteboard.general.string(forType: .string) == "4"
+            // Capture ownership from the synchronous test write before waiting/recording.
+            let ownedChangeCount = pasteboard.changeCount
+            let wroteClipboard = ownedChangeCount != beforeCount
+            if wroteClipboard {
+                writeClipboardArm(changeCount: ownedChangeCount)
             }
+            let copied = wroteClipboard && pasteboard.string(forType: .string) == "4"
             let visibleAfterCopy = panel.e2eIsPanelVisible()
             await record(
                 "calculator Enter copies canonical 4 and keeps panel visible",
                 passed: copied && visibleAfterCopy,
                 detail: "copied=\(copied) visible=\(visibleAfterCopy)"
             )
-            let afterCount = pasteboard.changeCount
-            if afterCount == beforeCount {
-                await record("clipboard restored to pre-run value", passed: true, detail: "unchanged=true")
-            } else {
-                let outcome = restorePasteboardIfOwned(snapshot, expectedChangeCount: afterCount)
+            if wroteClipboard {
+                let outcome = restorePasteboardIfOwned(snapshot, expectedChangeCount: ownedChangeCount)
+                clearClipboardArm()
                 await record(
                     "clipboard restored to pre-run value",
                     passed: outcome != .failed,
                     detail: "restored=\(outcome == .restored) newerCopyPreserved=\(outcome == .skippedNewerCopy)"
                 )
+            } else {
+                await record("clipboard restored to pre-run value", passed: true, detail: "unchanged=true")
             }
         } else {
             await record("calculator Enter copies canonical 4 and keeps panel visible", passed: false, detail: "calculator result not ready")
@@ -217,21 +221,26 @@ final class UIE2EDriver {
                 && first.copyValue == nil
                 && self.panel.e2eSelectedRow() == 0
         }
-        let clipboardChangeCountBeforeError = NSPasteboard.general.changeCount
-        panel.e2eActivateSelected()
-        try? await Task.sleep(for: .milliseconds(250))
-        let clipboardChangeCountAfterError = NSPasteboard.general.changeCount
-        let clipboardUnchanged = clipboardChangeCountAfterError == clipboardChangeCountBeforeError
-        await record(
-            "calculator error row renders and Enter is a no-op",
-            passed: errorReady
-                && panel.e2eFlowBarState() == .calculatorError
-                && clipboardUnchanged
-                && panel.e2eIsPanelVisible(),
-            detail: "\(resultSummary()) flowBar=\(panel.e2eFlowBarState()) clipboardUnchanged=\(clipboardUnchanged)"
-        )
         if errorReady {
+            let clipboardChangeCountBeforeError = NSPasteboard.general.changeCount
+            panel.e2eActivateSelected()
+            try? await Task.sleep(for: .milliseconds(250))
+            let clipboardChangeCountAfterError = NSPasteboard.general.changeCount
+            let clipboardUnchanged = clipboardChangeCountAfterError == clipboardChangeCountBeforeError
+            await record(
+                "calculator error row renders and Enter is a no-op",
+                passed: panel.e2eFlowBarState() == .calculatorError
+                    && clipboardUnchanged
+                    && panel.e2eIsPanelVisible(),
+                detail: "\(resultSummary()) flowBar=\(panel.e2eFlowBarState()) clipboardUnchanged=\(clipboardUnchanged)"
+            )
             await captureScreenshot(named: "03-calculator-error")
+        } else {
+            await record(
+                "calculator error row renders and Enter is a no-op",
+                passed: false,
+                detail: "error row not ready; activation skipped (\(resultSummary()))"
+            )
         }
 
         let openGeneration = panel.e2eSetSearchText("fixture")
@@ -376,6 +385,18 @@ final class UIE2EDriver {
             }
         }
         return true
+    }
+
+    private func writeClipboardArm(changeCount: Int) {
+        let url = outDir.appendingPathComponent("clipboard-arm.json")
+        let payload: [String: Any] = ["changeCount": changeCount]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private func clearClipboardArm() {
+        try? FileManager.default.removeItem(at: outDir.appendingPathComponent("clipboard-arm.json"))
     }
 
     private func restorePasteboardIfOwned(

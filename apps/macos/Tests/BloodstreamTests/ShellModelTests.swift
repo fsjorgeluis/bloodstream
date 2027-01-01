@@ -156,6 +156,10 @@ final class ShellModelTests: XCTestCase {
         var missingSuite = validEnvironment
         missingSuite.removeValue(forKey: AppDefaults.e2eSuiteEnvironmentKey)
         XCTAssertNotNil(E2EIsolation.validationError(environment: missingSuite))
+        var productionSuite = validEnvironment
+        productionSuite[AppDefaults.e2eSuiteEnvironmentKey] = "com.bloodstream.app"
+        XCTAssertNil(AppDefaults.isolated(environment: productionSuite))
+        XCTAssertNotNil(E2EIsolation.validationError(environment: productionSuite))
         var unsafeData = validEnvironment
         unsafeData[E2EIsolation.dataDirKey] = "/Users/example/Data"
         XCTAssertNotNil(E2EIsolation.validationError(environment: unsafeData))
