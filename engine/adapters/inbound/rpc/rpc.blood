@@ -2,7 +2,7 @@ namespace bloodstream_engine.adapters.inbound.rpc
 
 pub const PROTOCOL_VERSION: u64 = 1u64
 pub const ENGINE_VERSION: str = "2026.1231.0-beta.0"
-pub const BLOOD_VERSION: str = "0.0.26"
+pub const BLOOD_VERSION: str = "0.0.30"
 
 pub fn handle_line(line: str) -> Option<str>
     needs {
@@ -79,7 +79,7 @@ priv fn handle_hello(id_json: str, params: Option<std.json.DocNode>) -> str {
         .None => return error_json(id_json, -32602, "Invalid params"),
     }
     let _ = protocol
-    success_json(id_json, "{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.26\"}")
+    success_json(id_json, "{\"protocol\":1,\"engineVersion\":\"${ENGINE_VERSION}\",\"bloodVersion\":\"${BLOOD_VERSION}\"}")
 }
 
 priv fn handle_query(id_json: str, params: Option<std.json.DocNode>) -> str

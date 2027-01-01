@@ -53,7 +53,7 @@ final class EngineClientTests: XCTestCase {
             method = msg.get("method")
             rid = msg.get("id")
             if method == "system.hello":
-                send({"jsonrpc": "2.0", "id": rid, "result": {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.26"}})
+                send({"jsonrpc": "2.0", "id": rid, "result": {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}})
             elif method == "slow":
                 stored = msg
             elif method == "fast":
@@ -116,7 +116,7 @@ final class EngineClientTests: XCTestCase {
             if not line:
                 continue
             msg = json.loads(line)
-            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocol": 2, "engineVersion": "fake", "bloodVersion": "0.0.26"}}, separators=(",", ":")) + "\\n")
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocol": 2, "engineVersion": "fake", "bloodVersion": "0.0.30"}}, separators=(",", ":")) + "\\n")
             sys.stdout.flush()
         """)
         let client = EngineClient(engineURL: script)
@@ -155,7 +155,7 @@ final class EngineClientTests: XCTestCase {
             method = msg.get("method")
             rid = msg.get("id")
             if method == "system.hello":
-                send({"jsonrpc": "2.0", "id": rid, "result": {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.26"}})
+                send({"jsonrpc": "2.0", "id": rid, "result": {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}})
             elif method == "test.pid":
                 send({"jsonrpc": "2.0", "id": rid, "result": {"pid": os.getpid()}})
             elif method == "test.never":
@@ -240,7 +240,7 @@ final class EngineClientTests: XCTestCase {
             rid = msg.get("id")
             params = msg.get("params", {})
             if method == "system.hello":
-                send({"jsonrpc": "2.0", "id": rid, "result": {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.26"}})
+                send({"jsonrpc": "2.0", "id": rid, "result": {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}})
             elif method == "query":
                 if params.get("text") == "term":
                     send({"jsonrpc": "2.0", "id": rid, "result": {"items": [{"id": "app:/System/Applications/Utilities/Terminal.app", "kind": "app", "title": "Terminal", "subtitle": "Utilities", "path": "/System/Applications/Utilities/Terminal.app", "score": 115, "actions": ["open"], "defaultAction": "open"}]}})

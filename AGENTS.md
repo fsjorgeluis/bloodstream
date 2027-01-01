@@ -7,14 +7,14 @@ Blood engine (`engine/`) over JSON-RPC 2.0/NDJSON stdio, sandboxed Lua extension
 user-provided AI. No accounts, cloud sync, or telemetry.
 
 Code map: shell → `apps/macos/`; hexagonal engine → `engine/{core,adapters,app}/` (single Blood
-package, ADR-0010); disposable Phase 0 slices → `.local/spikes/` (historical, local-only);
+package, ADR-0011); disposable Phase 0 slices → `.local/spikes/` (historical, local-only);
 benchmark harness → `bench/` (aggregates in `bench/results/`); roadmap/features/design/UI
 design/ADRs → `docs/` (`docs/UI_DESIGN.md` is the visual source of truth); behavior specs and
 changes → `openspec/`.
 
 ## Commands
 
-Run from repo root unless noted. Verified locally: Blood `0.0.26`, OpenSpec `1.9.0`, Swift 6.4 /
+Run from repo root unless noted. Verified locally: Blood `0.0.30`, OpenSpec `1.9.0`, Swift 6.4 /
 Xcode 27.0, macOS 15+ Apple Silicon target.
 
 - **OpenSpec (planning artifacts):** `openspec status --change <name> --json`,
@@ -22,7 +22,7 @@ Xcode 27.0, macOS 15+ Apple Silicon target.
   `openspec list --json`. Artifacts: `proposal`, `specs`, `design`, `tasks`.
 - **Blood (run in `engine/`):** `blood check`, `blood test`, focused `blood test -k <substring>`,
   `blood build bloodstream_engine.app.main --release -o <path>`. Use `blood guide` for
-  language/API reference. Pin `0.0.26`; upgrades are explicit tasks. Unit tests are colocated as
+  language/API reference. Pin `0.0.30`; upgrades are explicit tasks. Unit tests are colocated as
   `*_tests.blood`; RPC contract fixtures live in `engine/tests/`.
 - **Swift (run in `apps/macos/`):** `swift build -c release`, `swift test`, focused
   `swift test --filter <TestClass>`. Package is SwiftPM (`Bloodstream` + `BloodstreamTests`,
@@ -95,10 +95,10 @@ Xcode 27.0, macOS 15+ Apple Silicon target.
 - **Local data:** only under `~/Library/Application Support/Bloodstream/` (tests/benchmarks may
   set `BLOODSTREAM_DATA_DIR`), directories `0700`, files `0600`; product SQLite schema starts at
   integer `meta.schema_version` `1` (`meta` + `usage` only in V1.1; independent of CalVer per
-  ADR-0010; reject newer schemas with stderr diagnostic and non-zero exit); no network without
+  ADR-0011; reject newer schemas with stderr diagnostic and non-zero exit); no network without
   explicit user action. AI is optional: the app must work fully with no provider configured.
 - **Product versioning:** full product version `2026.1231.0-beta.0` (UTC calendar `YYYY.MDD.P`,
-  beta suffix); `CFBundleShortVersionString` stays numeric `2026.1231.0` (ADR-0010).
+  beta suffix); `CFBundleShortVersionString` stays numeric `2026.1231.0` (ADR-0011).
 - **Slices:** follow the active slice ID and demo checklist in `docs/ROADMAP.md`; create only
   ports/adapters/packages/tables the slice uses. Copy existing patterns before abstracting; the
   active change's design/tasks win over speculative future needs.

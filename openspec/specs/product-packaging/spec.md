@@ -16,7 +16,7 @@ and verify the signature. A development entry script under `scripts/` MUST suppo
 without opening the app when requested.
 
 #### Scenario: Clean-checkout product build
-- **WHEN** a developer runs the product build script from a clean checkout with Blood `0.0.26` and the Swift 6.4 toolchain and `.local/` absent
+- **WHEN** a developer runs the product build script from a clean checkout with Blood `0.0.30` and the Swift 6.4 toolchain and `.local/` absent
 - **THEN** the script builds both executables in release configuration, assembles and ad-hoc signs `Bloodstream.app`, and the signature verification succeeds
 
 #### Scenario: Bundle layout and identity

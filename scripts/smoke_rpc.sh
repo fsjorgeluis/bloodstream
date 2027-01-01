@@ -32,7 +32,7 @@ responses = [json.loads(line) for line in lines]
 for response in responses:
     assert response.get("jsonrpc") == "2.0", response
 by_id = {r["id"]: r for r in responses}
-assert by_id[1]["result"] == {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.26"}, by_id[1]
+assert by_id[1]["result"] == {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}, by_id[1]
 assert by_id[2]["result"] == {}, by_id[2]
 assert "error" not in by_id[3], by_id[3]
 items = by_id[3]["result"]["items"]

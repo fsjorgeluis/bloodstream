@@ -74,7 +74,7 @@ sequenceDiagram
 | Privacy | Local-first, no accounts, no telemetry | [ADR-0007](adr/0007-local-first-no-telemetry.md) |
 | Engine internals | Hexagonal (ports and adapters); extensions are plug-ins behind a permission-enforcing host adapter | [ADR-0008](adr/0008-hexagonal-architecture.md) |
 | Delivery | Vertical slices (lego tower); every merged slice ends in a human-verifiable capability | [ADR-0009](adr/0009-vertical-slices.md) |
-| Product versioning & package layout | Single Blood package with ring namespaces; UTC calendar product version (numeric for Apple bundle metadata); independent integer SQLite schema version | [ADR-0010](adr/0010-product-versioning-and-engine-layout.md) |
+| Product versioning & package layout | Single Blood package with ring namespaces; UTC calendar product version (numeric for Apple bundle metadata); independent integer SQLite schema version | [ADR-0011](adr/0011-product-versioning-engine-layout-and-toolchain-pin.md) |
 
 ## 4. Swift shell (`apps/macos/`)
 
@@ -118,7 +118,7 @@ everything visual in `apps/macos/`.
 ## 5. Blood engine (`engine/`)
 
 CLI binary written in Blood as a single package (`engine/package.blood`, versioned per
-[ADR-0010](adr/0010-product-versioning-and-engine-layout.md)). No UI. A single stdin reader loop
+[ADR-0011](adr/0011-product-versioning-engine-layout-and-toolchain-pin.md)). No UI. A single stdin reader loop
 dispatches requests to tasks; queries should answer in arrival order without blocking. Logs go to
 **stderr** (never stdout, which is the RPC channel).
 
@@ -129,11 +129,11 @@ The engine follows a **hexagonal (ports and adapters) architecture**; see
 
 `engine/` is one Blood package (`package.blood` + `package.lock`) whose folders and namespaces
 mirror the hexagonal rings ([ADR-0008](adr/0008-hexagonal-architecture.md),
-[ADR-0010](adr/0010-product-versioning-and-engine-layout.md)):
+[ADR-0011](adr/0011-product-versioning-engine-layout-and-toolchain-pin.md)):
 
 ```
 engine/
-  package.blood  # bloodstream_engine, version 2026.1231.0-beta.0, entry app.main, toolchain 0.0.26
+  package.blood  # bloodstream_engine, version 2026.1231.0-beta.0, entry app.main, toolchain 0.0.30
   package.lock   # pinned Blood deps (V1.1: fuzzy + bsqlite)
   core/
     domain/      # namespace bloodstream_engine.core.domain — entities, value objects, pure policies (no I/O)
@@ -156,7 +156,7 @@ folders (`adapters/outbound/lua`, `ai`, `system`, file index) only when they nee
 (ADR-0009). Namespaces follow the folder rings even though Blood does not require it; the
 dependency rule (adapters → core, core → nothing outward, `app/` → both) remains a review rule
 (`blood map --deps` / `blood lint`). A multi-package workspace is deferred until engine scale
-justifies it (ADR-0010).
+justifies it (ADR-0011).
 
 | Ring | Contents | Responsibility |
 |------|----------|----------------|
@@ -197,7 +197,7 @@ Blood conventions:
 Path: `~/Library/Application Support/Bloodstream/` (directory permissions `0700`; database file
 `0600`; overridable with `BLOODSTREAM_DATA_DIR` for tests/benchmarks). The product V1.1 database
 contains only `meta` and `usage` with integer `meta.schema_version` `1` (independent of calendar
-product versions per [ADR-0010](adr/0010-product-versioning-and-engine-layout.md)); a database
+product versions per [ADR-0011](adr/0011-product-versioning-engine-layout-and-toolchain-pin.md)); a database
 with a newer `schema_version` is rejected at startup with a stderr diagnostic and non-zero exit.
 The tables below beyond `meta`/`usage` are planned for later slices and are not part of V1.1.
 
@@ -249,7 +249,7 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `ai.delta` / `ai.done` / `ai.error` | E→S (notif.) | `{requestId, ...}` | — |
 
 V1.1 product surface (protocol version `1`, `engineVersion` `2026.1231.0-beta.0`, Blood
-`0.0.26`): exactly `system.hello`, `system.ping`, `query`, and `action.run`. `query` accepts
+`0.0.30`): exactly `system.hello`, `system.ping`, `query`, and `action.run`. `query` accepts
 `{text: string, limit?: int}` (limit clamped `1..20`, default `20`, empty/whitespace text returns
 `{items:[]}`) and returns application items only (`id: "app:<absolute-path>"`, `kind: "app"`,
 `title`, `subtitle`, `path`, numeric `score`, `actions: ["open"]`, `defaultAction: "open"`; no
@@ -546,7 +546,7 @@ Numeric targets are in [FEATURES.md](FEATURES.md#3-non-functional-requirements-n
 
 - **Harness** `bench/` (scripts + Swift/Blood harness) with versioned results in
   `bench/results/YYYY-MM-DD-*.md`. Product measurements run against the release bundle built by
-  `scripts/build_run.sh` and record the product calendar version (ADR-0010), Blood version,
+  `scripts/build_run.sh` and record the product calendar version (ADR-0011), Blood version,
   macOS, chip, and release build mode (via `scripts/bench_v1_1.sh`).
 - **Fixed machine and build**: same machine, release build; document macOS, chip, and
   Blood/provider versions.
@@ -583,7 +583,7 @@ bloodstream/
       Sources/              # App, EngineClient, Panel, Hotkey (+ future Clipboard/Settings/Permissions/Views)
       Tests/BloodstreamTests/
       Resources/Info.plist
-  engine/                   # single Blood package (hexagonal: see 5.1 / ADR-0010)
+  engine/                   # single Blood package (hexagonal: see 5.1 / ADR-0011)
     README.md
     package.blood
     package.lock

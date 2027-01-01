@@ -32,10 +32,10 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(action.effect, ActionEffect(kind: "open", value: "/System/Applications/Utilities/Terminal.app"))
 
         let helloJSON = """
-        {"protocol":1,"engineVersion":"2026.1231.0-beta.0","bloodVersion":"0.0.26"}
+        {"protocol":1,"engineVersion":"2026.1231.0-beta.0","bloodVersion":"0.0.30"}
         """
         let hello = try JSONDecoder().decode(HelloResult.self, from: Data(helloJSON.utf8))
-        XCTAssertEqual(hello, HelloResult(majorProtocol: 1, engineVersion: "2026.1231.0-beta.0", bloodVersion: "0.0.26"))
+        XCTAssertEqual(hello, HelloResult(majorProtocol: 1, engineVersion: "2026.1231.0-beta.0", bloodVersion: "0.0.30"))
 
         let empty = try JSONDecoder().decode(EmptyResult.self, from: Data("{}".utf8))
         XCTAssertEqual(empty, EmptyResult())
