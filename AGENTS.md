@@ -14,20 +14,23 @@ changes → `openspec/`.
 
 ## Commands
 
-Run from repo root unless noted. Verified locally: Blood `0.0.30`, OpenSpec `1.9.0`, Swift 6.4 /
-Xcode 27.0, macOS 15+ Apple Silicon target.
+Run from repo root unless noted. Product/build versions and toolchain pins are in `versions.json`;
+run `scripts/sync_versions.sh` after changing it and `scripts/sync_versions.sh --check` to verify
+all synchronized manifests. OpenSpec is `1.9.0`; target macOS 15+ Apple Silicon.
 
 - **OpenSpec (planning artifacts):** `openspec status --change <name> --json`,
   `openspec instructions <artifact> --change <name> --json`, `openspec validate <change> --strict`,
   `openspec list --json`. Artifacts: `proposal`, `specs`, `design`, `tasks`.
 - **Blood (run in `engine/`):** `blood check`, `blood test`, focused `blood test -k <substring>`,
   `blood build bloodstream_engine.app.main --release -o <path>`. Use `blood guide` for
-  language/API reference. Pin `0.0.30`; upgrades are explicit tasks. Unit tests are colocated as
+  language/API reference. The Blood pin is declared in `versions.json` and synchronized into
+  `engine/package.blood`; upgrades are explicit tasks. Unit tests are colocated as
   `*_tests.blood`; RPC contract fixtures live in `engine/tests/`.
 - **Swift (run in `apps/macos/`):** `swift build -c release`, `swift test`, focused
   `swift test --filter <TestClass>`. Package is SwiftPM (`Bloodstream` + `BloodstreamTests`,
   macOS 15, Swift 5 mode, AppKit/Carbon).
 - **Product scripts (run from repo root):**
+  `scripts/sync_versions.sh [--check]` (write synchronized manifests or verify them read-only),
   `scripts/build_run.sh [--no-open]` (release engine + shell → signed `dist/Bloodstream.app`),
   `scripts/smoke_rpc.sh` (release engine hello/ping/app query/unknown method),
   `scripts/verify_state.sh` (open action → SQLite row → `kill -9` → restart survival,
@@ -97,8 +100,9 @@ Xcode 27.0, macOS 15+ Apple Silicon target.
   integer `meta.schema_version` `1` (`meta` + `usage` only in V1.1; independent of CalVer per
   ADR-0011; reject newer schemas with stderr diagnostic and non-zero exit); no network without
   explicit user action. AI is optional: the app must work fully with no provider configured.
-- **Product versioning:** full product version `2026.1231.0-beta.0` (UTC calendar `YYYY.MDD.P`,
-  beta suffix); `CFBundleShortVersionString` stays numeric `2026.1231.0` (ADR-0011).
+- **Product versioning:** read the current value from `versions.json`. The full version follows
+  UTC calendar `YYYY.MDD.P` with an optional beta suffix; `CFBundleShortVersionString` stays
+  numeric (ADR-0011). Run `scripts/sync_versions.sh` after changing the config.
 - **Slices:** follow the active slice ID and demo checklist in `docs/ROADMAP.md`; create only
   ports/adapters/packages/tables the slice uses. Copy existing patterns before abstracting; the
   active change's design/tasks win over speculative future needs.

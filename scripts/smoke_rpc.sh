@@ -3,6 +3,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
+product_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["product"])' "$repo/versions.json")"
+blood_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["blood"])' "$repo/versions.json")"
 engine_dir="$repo/engine"
 engine="$repo/.build/product/engine/bloodstream-engine"
 
@@ -15,7 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 out="$tmp/stdout.ndjson"
 err="$tmp/stderr.log"
 printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"system.hello","params":{"protocol":1,"shellVersion":"2026.1231.0-beta.0"}}' \
+  "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"${product_version}\"}}" \
   '{"jsonrpc":"2.0","id":2,"method":"system.ping"}' \
   '{"jsonrpc":"2.0","id":3,"method":"query","params":{"text":"term"}}' \
   '{"jsonrpc":"2.0","id":4,"method":"query","params":{"text":""}}' \
@@ -23,16 +25,16 @@ printf '%s\n' \
   '{"jsonrpc":"2.0","id":6,"method":"system.ping"}' \
   | BLOODSTREAM_DATA_DIR="$tmp/data" "$engine" >"$out" 2>"$err"
 
-python3 - "$out" "$err" <<'PY'
+python3 - "$out" "$err" "$product_version" "$blood_version" <<'PY'
 import json, sys
-stdout_path, stderr_path = sys.argv[1], sys.argv[2]
+stdout_path, stderr_path, product_version, blood_version = sys.argv[1:5]
 lines = [line for line in open(stdout_path, encoding="utf-8").read().splitlines() if line]
 assert len(lines) == 6, f"expected 6 responses, got {len(lines)}"
 responses = [json.loads(line) for line in lines]
 for response in responses:
     assert response.get("jsonrpc") == "2.0", response
 by_id = {r["id"]: r for r in responses}
-assert by_id[1]["result"] == {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}, by_id[1]
+assert by_id[1]["result"] == {"protocol": 1, "engineVersion": product_version, "bloodVersion": blood_version}, by_id[1]
 assert by_id[2]["result"] == {}, by_id[2]
 assert "error" not in by_id[3], by_id[3]
 items = by_id[3]["result"]["items"]
@@ -43,7 +45,7 @@ assert by_id[4]["result"] == {"items": []}, by_id[4]
 assert by_id[5]["error"] == {"code": -32601, "message": "Method not found"}, by_id[5]
 assert by_id[6]["result"] == {}, by_id[6]
 stderr = open(stderr_path, encoding="utf-8").read()
-assert "bloodstream-engine 2026.1231.0-beta.0 ready" in stderr, stderr
+assert f"bloodstream-engine {product_version} ready" in stderr, stderr
 assert not any("engine:" in line for line in lines)
 PY
 

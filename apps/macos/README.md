@@ -10,7 +10,7 @@ light module boundaries and add protocol seams only where tests need them.
 
 ```
 apps/macos/
-  Package.swift     # executable Bloodstream + BloodstreamTests (macOS 15, Swift 5 mode)
+  Package.swift     # executable Bloodstream + BloodstreamTests (settings from root versions.json)
   Sources/
     main.swift
     App/            # AppDelegate, lifecycle, composition root, menu bar item

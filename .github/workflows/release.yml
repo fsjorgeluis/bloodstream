@@ -2,7 +2,6 @@ name: Release
 
 on:
   push:
-    branches: [main]
     tags:
       - "v*"
 
@@ -29,40 +28,41 @@ jobs:
 
       - name: Decide whether a release should be published
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
           test -n "${version}"
           expected_tag="v${version}"
           git fetch --no-tags origin main
-          git fetch --no-tags origin "refs/tags/${expected_tag}:refs/tags/${expected_tag}" 2>/dev/null || true
-          publish="false"
-
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            if [[ "${GITHUB_REF_NAME}" != "${expected_tag}" ]]; then
-              echo "Tag ${GITHUB_REF_NAME} does not match package version ${version} (expected ${expected_tag})" >&2
-              exit 1
-            fi
-            tag_commit="$(git rev-parse "${expected_tag}^{commit}")"
-            if ! git merge-base --is-ancestor "${tag_commit}" "origin/main"; then
-              echo "Tag ${expected_tag} points to ${tag_commit}, which is not merged into main" >&2
-              exit 1
-            fi
-            publish="true"
-          else
-            # Push to main: publish only when the matching version tag already exists
-            # and points to a commit that is part of main (i.e., merged).
-            if git rev-parse -q --verify "refs/tags/${expected_tag}" >/dev/null; then
-              tag_commit="$(git rev-parse "${expected_tag}^{commit}")"
-              if git merge-base --is-ancestor "${tag_commit}" "origin/main"; then
-                publish="true"
-              else
-                echo "Tag ${expected_tag} exists but is not merged into main; skipping release"
-              fi
-            else
-              echo "No tag ${expected_tag} on main; skipping release"
-            fi
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            echo "Release workflow must run for a tag push" >&2
+            exit 1
           fi
+          if [[ "${GITHUB_REF_NAME}" != "${expected_tag}" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package version ${version} (expected ${expected_tag})" >&2
+            exit 1
+          fi
+          tag_commit="$(git rev-parse "${expected_tag}^{commit}")"
+          if ! git merge-base --is-ancestor "${tag_commit}" "origin/main"; then
+            echo "Tag ${expected_tag} points to ${tag_commit}, which is not merged into main" >&2
+            exit 1
+          fi
+
+          publish="true"
+          release_status="$(curl --silent --show-error --output "${RUNNER_TEMP}/release.json" --write-out '%{http_code}' \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${expected_tag}")"
+          case "${release_status}" in
+            200)
+              echo "Release ${expected_tag} already exists; skipping build"
+              publish="false"
+              ;;
+            404) echo "No published release ${expected_tag}; eligible to publish" ;;
+            *) echo "GitHub release lookup returned HTTP ${release_status}" >&2; exit 1 ;;
+          esac
 
           echo "tag=${expected_tag}"
           echo "version=${version}"
@@ -80,7 +80,6 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      BLOOD_VERSION: "0.0.30"
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
@@ -88,25 +87,25 @@ jobs:
         with:
           ref: ${{ needs.detect.outputs.tag }}
 
-      - name: Verify Apple Silicon runner and tag/version parity
+      - name: Verify shared versions and tag/version parity
         run: |
           set -euo pipefail
           uname -sm
           test "$(uname -m)" = "arm64"
+          scripts/sync_versions.sh --check
           full_version="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
           tag_version="${GITHUB_REF_NAME#v}"
           echo "tag=${GITHUB_REF_NAME} package=${full_version}"
           test -n "${full_version}"
           test "${full_version}" = "${{ needs.detect.outputs.version }}"
-          case "${GITHUB_REF_TYPE}" in
-            tag) test "${tag_version}" = "${full_version}" ;;
-            branch) test "${GITHUB_REF_NAME}" = "main" ;;
-            *) exit 1 ;;
-          esac
+          test "${GITHUB_REF_TYPE}" = "tag"
+          test "${tag_version}" = "${full_version}"
 
       - name: Install pinned Blood toolchain
         run: |
-          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${BLOOD_VERSION}"
+          blood_version="$(sed -nE 's/^[[:space:]]*toolchain:[[:space:]]*"([^"]+)".*/\1/p' engine/package.blood | head -n 1)"
+          test -n "${blood_version}"
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${blood_version}"
           echo "${HOME}/.blood/bin" >> "${GITHUB_PATH}"
           "${HOME}/.blood/bin/blood" --version
 

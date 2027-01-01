@@ -1,0 +1,11 @@
+{
+  "product": "2026.1231.0-beta.0",
+  "blood": "0.0.30",
+  "swift": {
+    "version": "6.4",
+    "tools": "6.0",
+    "language": "5"
+  },
+  "xcode": "27.0",
+  "macos": "15.0"
+}

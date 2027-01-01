@@ -26,6 +26,8 @@ fail() {
   exit 1
 }
 
+"$repo/scripts/sync_versions.sh" --check || fail "version configuration is not synchronized"
+
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "not inside a git repository"
 
 branch="$(git branch --show-current)"

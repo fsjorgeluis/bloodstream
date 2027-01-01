@@ -3,6 +3,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
+product_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["product"])' "$repo/versions.json")"
+blood_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["blood"])' "$repo/versions.json")"
 engine_dir="$repo/engine"
 engine_bin="$repo/.build/product/engine/bloodstream-engine"
 
@@ -12,10 +14,10 @@ mkdir -p "$(dirname "$engine_bin")"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/bs-engine-contract.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-python3 - "$engine_bin" "$tmp/data" <<'PY'
+python3 - "$engine_bin" "$tmp/data" "$product_version" "$blood_version" <<'PY'
 import json, os, subprocess, sys, time
 
-engine, data_dir = sys.argv[1], sys.argv[2]
+engine, data_dir, product_version, blood_version = sys.argv[1:5]
 env = os.environ.copy()
 env["BLOODSTREAM_DATA_DIR"] = data_dir
 
@@ -63,9 +65,9 @@ def recv_for(rid, deadline=5.0):
     raise RuntimeError(f"timed out waiting for id {rid}")
 
 # Handshake
-send({"jsonrpc": "2.0", "id": 1, "method": "system.hello", "params": {"protocol": 1, "shellVersion": "2026.1231.0-beta.0"}})
+send({"jsonrpc": "2.0", "id": 1, "method": "system.hello", "params": {"protocol": 1, "shellVersion": product_version}})
 hello = recv_for(1)
-assert hello["result"] == {"protocol": 1, "engineVersion": "2026.1231.0-beta.0", "bloodVersion": "0.0.30"}, hello
+assert hello["result"] == {"protocol": 1, "engineVersion": product_version, "bloodVersion": blood_version}, hello
 
 # Errors keep the engine alive and produce valid JSON-RPC.
 send_raw("not json")

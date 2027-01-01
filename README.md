@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-[![CI](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/fsjorgeluis/bloodstream?include_prereleases&label=release)](https://github.com/fsjorgeluis/bloodstream/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Platform](https://img.shields.io/badge/platform-macOS%2015%2B%20Apple%20Silicon-lightgrey) [![Swift 6.4](https://img.shields.io/badge/Swift-6.4-F05138?logo=swift&logoColor=white)](https://www.swift.org/) [![Blood 0.0.30](https://img.shields.io/badge/Blood-0.0.30-8B0000)](https://blood-lang.org/) [![Lua 5.1](https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua&logoColor=white)](https://www.lua.org/)
+[![CI](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fsjorgeluis/bloodstream/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/fsjorgeluis/bloodstream?include_prereleases&label=release)](https://github.com/fsjorgeluis/bloodstream/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Platform](https://img.shields.io/badge/platform-macOS%2015%2B%20Apple%20Silicon-lightgrey) [![Lua 5.1](https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua&logoColor=white)](https://www.lua.org/)
 
 # Bloodstream
 
@@ -79,10 +79,16 @@ Full detail: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Development (V1.1)
 
-Requirements: macOS 15+ Apple Silicon, Blood `0.0.30`, Swift 6.4 / Xcode 27 toolchain. Product
-code lives in `engine/` (single hexagonal Blood package) and `apps/macos/` (SwiftPM shell).
+Requirements: macOS 15+ Apple Silicon. Product and build tool versions are tracked in
+[`versions.json`](versions.json) and synchronized into the native manifests by
+`scripts/sync_versions.sh`. Product code lives in `engine/` (single hexagonal Blood package) and
+`apps/macos/` (SwiftPM shell).
 
 ```sh
+# Synchronize version metadata after editing versions.json; verify without writing
+scripts/sync_versions.sh
+scripts/sync_versions.sh --check
+
 # Build the release engine + shell, assemble and ad-hoc sign dist/Bloodstream.app, and open it
 scripts/build_run.sh
 # Build/assemble/sign without opening
@@ -104,16 +110,17 @@ scripts/bench_v1_1.sh app
 scripts/bench_v1_1.sh snapshot
 ```
 
-GitHub Actions CI (`.github/workflows/ci.yml`) runs **only when changes are merged/pushed to
-`main`** (plus manual dispatch), not on every PR commit. On the standard macOS 15 arm64 runner
-it installs pinned Blood `0.0.30`, runs engine and Swift tests, builds/ad-hoc-signs
+GitHub Actions CI (`.github/workflows/ci.yml`) runs **only on pushes to `main`** (plus manual
+dispatch), not on every PR commit. It checks version synchronization, reads the Blood pin from
+the checked-out `engine/package.blood`, then on the standard macOS 15 arm64 runner runs engine
+and Swift tests, builds/ad-hoc-signs
 `Bloodstream.app`, verifies bundle identity/size, runs the RPC smoke/contract/state scripts, and
-uploads the zipped app as a build artifact. Tags are created manually by the maintainer after
-merge/approval; `.github/workflows/release.yml` publishes only when the matching
-`v<package.blood version>` tag exists and its commit is merged into `main`, creating a GitHub
-release (prerelease for beta versions). After merging to `main`, `scripts/tag_release.sh --dry-run`
-checks clean/up-to-date `main`, version parity (`package.blood` / `Info.plist` / `CHANGELOG.md`),
-and tag absence; `scripts/tag_release.sh` then creates and pushes the annotated tag.
+uploads the zipped app as a build artifact. Release runs only after a maintainer pushes a
+matching `v<package.blood version>` tag whose commit is merged into `main`. It skips an already
+published release, checks synchronization before building, and creates a prerelease for beta
+versions. After the version change is merged and CI passes, run `scripts/tag_release.sh --dry-run`
+to check clean/up-to-date `main`, synchronized version files, `CHANGELOG.md`, and tag absence;
+then run `scripts/tag_release.sh` to create and push the annotated tag.
 
 Local data lives in `~/Library/Application Support/Bloodstream/bloodstream.db` (directory
 `0700`, database `0600`, product schema `version` `1`); tests and benchmarks override it with

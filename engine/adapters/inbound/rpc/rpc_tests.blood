@@ -92,8 +92,8 @@ test "golden handshake ping query and action responses" {
         assert call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"system.ping\"}") ==
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
 
-        assert call("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"2026.1231.0-beta.0\"}}") ==
-            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"protocol\":1,\"engineVersion\":\"2026.1231.0-beta.0\",\"bloodVersion\":\"0.0.30\"}}"
+        assert call("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"system.hello\",\"params\":{\"protocol\":1,\"shellVersion\":\"${ENGINE_VERSION}\"}}") ==
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"protocol\":1,\"engineVersion\":\"${ENGINE_VERSION}\",\"bloodVersion\":\"${BLOOD_VERSION}\"}}"
 
         assert call("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"query\",\"params\":{\"text\":\"term\"}}") ==
             "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"items\":[{\"id\":\"app:/System/Applications/Utilities/Terminal.app\",\"kind\":\"app\",\"title\":\"Terminal\",\"subtitle\":\"Utilities\",\"path\":\"/System/Applications/Utilities/Terminal.app\",\"score\":42,\"actions\":[\"open\"],\"defaultAction\":\"open\"}]}}"

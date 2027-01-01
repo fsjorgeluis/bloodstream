@@ -3,6 +3,15 @@
 Build, packaging, signing, verification, and development helper scripts. Keep them small,
 executable, and documented here as they are added.
 
+## Version and release scripts
+
+- `sync_versions.sh [--check]` — synchronizes product, Blood, Swift, Xcode, and minimum macOS
+  metadata from root `versions.json` into native manifests. The default writes managed values;
+  `--check` reports drift without rewriting files. CI and tag preparation run the check mode.
+- `tag_release.sh [--dry-run]` — after a clean, up-to-date `main` merge, validates synchronized
+  versions, `CHANGELOG.md`, and tag absence. Run the dry run first, then run without the flag to
+  create and push the annotated version tag; only a matching merged tag starts release publication.
+
 ## V1.1 product scripts
 
 - `build_run.sh [--no-open]` — builds the release Blood engine and Swift shell from `engine/`
