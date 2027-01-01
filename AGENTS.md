@@ -36,6 +36,9 @@ all synchronized manifests. OpenSpec is `1.9.0`; target macOS 15+ Apple Silicon.
   `scripts/verify_state.sh` (open action → SQLite row → `kill -9` → restart survival,
   `0700`/`0600`, product schema `1`),
   `scripts/engine_contract_test.sh` (stdio JSON-RPC contract/concurrency/error survival),
+  `scripts/e2e.sh list|run <scenario> [--no-build] [--keep]` (headless engine/UI E2E scenarios;
+  artifacts under `.local/e2e/`; see `.agents/skills/headless-e2e/SKILL.md` for adding scenarios;
+  UI scenarios are local GUI-session only, engine scenario runs in CI),
   `scripts/bench_v1_1.sh [snapshot|app|idle-app|soak|app-soak|clean]` (release benchmarks; run
   when perf/lifecycle is affected, not in the normal edit loop; raw data goes to `.local/bench/`).
 - **CI/release workflows (convention — do not change casually):**

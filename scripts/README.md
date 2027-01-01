@@ -3,6 +3,23 @@
 Build, packaging, signing, verification, and development helper scripts. Keep them small,
 executable, and documented here as they are added.
 
+## Headless E2E scenarios
+
+- `e2e.sh list` — lists available engine/UI scenarios with descriptions.
+- `e2e.sh run engine-contract [--no-build] [--keep]` — GUI-free scenario driving the real
+  release engine over stdio JSON-RPC (contract, errors, concurrency, `action.run` open/reveal
+  contract, kill `-9` persistence, schema/permissions, test-only fixture scan roots). Runs in
+  macOS 15 CI.
+- `e2e.sh run ui-panel [--no-build] [--keep]` — local, opt-in scenario launching the real signed
+  `dist/Bloodstream.app` with `--e2e ui-panel` in an isolated temp environment: panel show,
+  app/calculator queries, navigation, fixture-app open via `NSWorkspace.open`, calculator copy,
+  Escape hide, and host-side post-quit checks. Requires a logged-in macOS GUI session; the
+  in-app driver is controller/model-driven (no pointer/keyboard/Accessibility automation).
+- Raw artifacts go under `.local/e2e/<scenario>-<timestamp>/` (`report.txt`, `report.json`,
+  logs, state, screenshots), gitignored. `--keep` retains only the temp work dir under `$TMPDIR`
+  for debugging. Use the repo-local `.agents/skills/headless-e2e/SKILL.md` skill for how to add
+  scenarios and the isolation/cleanup rules.
+
 ## Version and release scripts
 
 - `sync_versions.sh [--check]` — synchronizes product, Blood, Swift, Xcode, and minimum macOS

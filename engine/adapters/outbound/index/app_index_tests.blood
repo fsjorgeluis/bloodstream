@@ -26,6 +26,30 @@ test "default roots cover Applications System Applications and home Applications
     }
 }
 
+test "test-only e2e app dirs append colon-separated roots and ignore empty entries" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/Users/example")
+        std.sys.Env.Test.set("BLOODSTREAM_E2E_APP_DIRS", "/tmp/fixture-a::/tmp/fixture-b:")
+        let roots = default_roots()
+        assert roots.len() == 5
+        assert roots[0] == "/Applications"
+        assert roots[1] == "/System/Applications"
+        assert roots[2] == "/Users/example/Applications"
+        assert roots[3] == "/tmp/fixture-a"
+        assert roots[4] == "/tmp/fixture-b"
+    }
+}
+
+test "empty test-only e2e app dirs override leaves default roots unchanged" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/Users/example")
+        std.sys.Env.Test.set("BLOODSTREAM_E2E_APP_DIRS", "")
+        let roots = default_roots()
+        assert roots.len() == 3
+        assert roots[2] == "/Users/example/Applications"
+    }
+}
+
 test "scan discovers nested apps skips hidden symlinks and ignores missing roots" {
     provide { std.sys.Host } {
         let done = std.test.with_temp_dir("bs-app-index", |root: str| -> bool {

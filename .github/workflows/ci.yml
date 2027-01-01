@@ -76,6 +76,9 @@ jobs:
           scripts/verify_state.sh
           scripts/engine_contract_test.sh
 
+      - name: Headless engine E2E
+        run: scripts/e2e.sh run engine-contract --no-build
+
       - name: Zip release app artifact
         run: |
           set -euo pipefail

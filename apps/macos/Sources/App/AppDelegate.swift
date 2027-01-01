@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engineClient: EngineClient?
@@ -10,15 +11,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let benchmarkMode = CommandLine.arguments.contains("--benchmark-panel")
         || ProcessInfo.processInfo.environment["BLOODSTREAM_BENCH_MODE"] == "panel"
     private var benchmarkStarted = false
+    private let e2eScenario: String? = {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: "--e2e"), index + 1 < args.count else { return nil }
+        let value = args[index + 1]
+        return value.isEmpty ? nil : value
+    }()
+    private var e2eDriver: UIE2EDriver?
+
+    private var isE2EMode: Bool { e2eScenario != nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        setupStatusItem()
+        if !isE2EMode {
+            setupStatusItem()
+        }
 
         let client = EngineClient(engineURL: EngineClient.defaultEngineURL())
         engineClient = client
         let panel = PanelController(engineClient: client)
         panelController = panel
+
+        if let scenario = e2eScenario {
+            let env = ProcessInfo.processInfo.environment
+            if let isolationError = E2EIsolation.validationError(environment: env) {
+                let message = "Bloodstream E2E startup refused: \(isolationError)\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                exit(2)
+            }
+            guard let isolatedDefaults = AppDefaults.isolated(environment: env),
+                  let outPath = env[E2EIsolation.outDirKey], !outPath.isEmpty else {
+                FileHandle.standardError.write(Data("Bloodstream E2E startup refused: missing isolated defaults/output\n".utf8))
+                exit(2)
+            }
+            let outURL = URL(fileURLWithPath: outPath, isDirectory: true)
+            try? FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+            let driver = UIE2EDriver(
+                panel: panel,
+                engineClient: client,
+                scenario: scenario,
+                defaults: isolatedDefaults,
+                outDir: outURL
+            )
+            e2eDriver = driver
+            client.onReady = { [weak self] in
+                self?.failureAlertShown = false
+                self?.e2eDriver?.engineBecameReady()
+            }
+            client.onFailure = { [weak self] error, _ in
+                self?.e2eDriver?.engineFailed(error)
+            }
+            driver.begin()
+            client.start()
+            return
+        }
 
         client.onReady = { [weak self] in
             guard let self else { return }

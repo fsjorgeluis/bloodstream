@@ -647,6 +647,15 @@ Each top-level area has a short `README.md` with its conventions; empty leaf fol
 - **E2E manual/scripted**: each slice ships a human demo checklist that passes on `main` (launch
   app, paste snippet, run extension, ask AI and cancel, run with no AI provider configured). A
   slice is not done until its demo passes; see [§14](#14-delivery-model-vertical-slices).
+- **Headless E2E harness**: `scripts/e2e.sh list` / `run <scenario> [--no-build] [--keep]` writes
+  raw reports/logs/state/screenshots under `.local/e2e/<scenario>-<timestamp>/`. Engine scenarios
+  drive the real release engine over stdio JSON-RPC with temp `BLOODSTREAM_DATA_DIR` and run in
+  `macos-15` CI. UI scenarios launch the real signed `dist/Bloodstream.app` directly with the
+  gated `--e2e <scenario>` driver, isolated `UserDefaults` suite, skipped hotkey registration,
+  and a disposable temp `Fixture.app` via the test-only `BLOODSTREAM_E2E_APP_DIRS` override;
+  they are controller/model-driven (no pointer/keyboard or Accessibility automation), require a
+  logged-in macOS GUI session, and stay local/opt-in. Existing scripts remain standalone checks;
+  extension and cleanup rules live in `.agents/skills/headless-e2e/SKILL.md`.
 
 ## 13. Risks and open questions
 

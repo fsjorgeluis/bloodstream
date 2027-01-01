@@ -135,6 +135,53 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(PanelSelection.clamped(current: 0, delta: 1, count: 2), 1)
     }
 
+    func testAppDefaultsResolveIsolatedSuiteAndAcceptedGeneration() throws {
+        let suite = "com.bloodstream.e2e.tests.\(UUID().uuidString)"
+        XCTAssertNil(AppDefaults.isolated(environment: [:]))
+        let isolated = AppDefaults.resolve(environment: [AppDefaults.e2eSuiteEnvironmentKey: suite])
+        XCTAssertFalse(isolated === UserDefaults.standard)
+        XCTAssertNotNil(AppDefaults.isolated(environment: [AppDefaults.e2eSuiteEnvironmentKey: suite]))
+        XCTAssertTrue(AppDefaults.resolve(environment: [:]) === UserDefaults.standard)
+
+        let temporary = FileManager.default.temporaryDirectory.path
+        let validEnvironment: [String: String] = [
+            E2EIsolation.dataDirKey: temporary + "/bs-e2e-data-\(UUID().uuidString)",
+            E2EIsolation.outDirKey: temporary + "/bs-e2e-out-\(UUID().uuidString)",
+            AppDefaults.e2eSuiteEnvironmentKey: suite,
+            E2EIsolation.appDirsKey: temporary + "/bs-e2e-fixture-\(UUID().uuidString)",
+            E2EIsolation.fixtureAppKey: temporary + "/bs-e2e-fixture-\(UUID().uuidString)/Fixture.app",
+            E2EIsolation.fixtureMarkerKey: temporary + "/bs-e2e-fixture-\(UUID().uuidString)/marker.txt",
+        ]
+        XCTAssertNil(E2EIsolation.validationError(environment: validEnvironment))
+        var missingSuite = validEnvironment
+        missingSuite.removeValue(forKey: AppDefaults.e2eSuiteEnvironmentKey)
+        XCTAssertNotNil(E2EIsolation.validationError(environment: missingSuite))
+        var productionSuite = validEnvironment
+        productionSuite[AppDefaults.e2eSuiteEnvironmentKey] = "com.bloodstream.app"
+        XCTAssertNil(AppDefaults.isolated(environment: productionSuite))
+        XCTAssertNotNil(E2EIsolation.validationError(environment: productionSuite))
+        var unsafeData = validEnvironment
+        unsafeData[E2EIsolation.dataDirKey] = "/Users/example/Data"
+        XCTAssertNotNil(E2EIsolation.validationError(environment: unsafeData))
+        var unsafeOut = validEnvironment
+        unsafeOut[E2EIsolation.outDirKey] = "/Users/example/out"
+        XCTAssertNotNil(E2EIsolation.validationError(environment: unsafeOut))
+        var unsafeFixtures = validEnvironment
+        unsafeFixtures[E2EIsolation.appDirsKey] = "/Applications"
+        XCTAssertNotNil(E2EIsolation.validationError(environment: unsafeFixtures))
+
+        let session = QuerySession()
+        XCTAssertEqual(session.generation, 0)
+        XCTAssertEqual(session.acceptedGeneration, -1)
+        _ = session.textChanged("term")
+        XCTAssertEqual(session.generation, 1)
+        XCTAssertEqual(session.acceptedGeneration, -1)
+        XCTAssertTrue(session.accept(generation: 1, items: [try sampleApp()]))
+        XCTAssertEqual(session.acceptedGeneration, 1)
+        XCTAssertFalse(session.accept(generation: 0, items: []))
+        XCTAssertEqual(session.acceptedGeneration, 1)
+    }
+
     func testCanonicalCopyAndAccessibilityLabels() {
         XCTAssertEqual(PanelStrings.searchPlaceholder, "Search applications…")
         XCTAssertEqual(PanelStrings.searchAccessibilityLabel, "Search applications")
