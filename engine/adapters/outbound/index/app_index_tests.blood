@@ -81,6 +81,85 @@ test "scan ignores missing roots without failing" {
     }
 }
 
+test "localized aliases read InfoPlist.strings, Info.plist, and all preferred languages" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-loc-index", |root: str| -> bool {
+            let app1 = std.path.join(root, "Strings.app")
+            let res1 = std.path.join(std.path.join(app1.clone(), "Contents"), "Resources")
+            let en_dir = std.path.join(res1, "en.lproj")
+            std.sys.Fs.make_dir_all(en_dir.clone())?
+            let strings_path = std.path.join(en_dir, "InfoPlist.strings")
+            std.sys.Fs.write(strings_path, std.bytes.of_str("\"CFBundleDisplayName\" = \"Proton VPN\";\n"))?
+            let languages1: Vec<str> = ["fr_FR", "fr", "en_US", "en"]
+            let aliases1 = localized_aliases(app1, "ProtonVPN".clone(), languages1)
+            assert aliases1.contains("Proton VPN")
+
+            let app2 = std.path.join(root, "Info.app")
+            let contents2 = std.path.join(app2.clone(), "Contents")
+            std.sys.Fs.make_dir_all(contents2.clone())?
+            let info_path = std.path.join(contents2, "Info.plist")
+            let xml = "<?xml version=\"1.0\"?><plist><dict><key>CFBundleDisplayName</key><string>Números</string><key>CFBundleName</key><string>Numbers</string></dict></plist>"
+            std.sys.Fs.write(info_path, std.bytes.of_str(xml))?
+            let languages2: Vec<str> = ["es_VE", "es", "en"]
+            let aliases2 = localized_aliases(app2, "Numbers".clone(), languages2)
+            assert aliases2.contains("Números")
+            true
+        })?;
+        assert done
+    }
+}
+
+test "scanned InfoPlist.strings aliases are searchable with a second preferred language" {
+    provide { std.sys.Host } {
+        let done = std.test.with_temp_dir("bs-loc-scan-query", |root: str| -> bool {
+            let app = std.path.join(root, "ProtonVPN.app")
+            let en_dir = std.path.join(std.path.join(std.path.join(app.clone(), "Contents"), "Resources"), "en.lproj")
+            std.sys.Fs.make_dir_all(en_dir.clone())?
+            let strings_path = std.path.join(en_dir, "InfoPlist.strings")
+            std.sys.Fs.write(strings_path, std.bytes.of_str("\"CFBundleDisplayName\" = \"Proton VPN\";\n"))?
+            let languages: Vec<str> = ["fr_FR", "fr", "en_US", "en"]
+            let entries = scan_with_languages([root], languages)
+            assert entries.len() == 1
+            assert entries[0].title == "ProtonVPN"
+            assert entries[0].aliases.contains("Proton VPN")
+            let scored = bloodstream_engine.adapters.outbound.search.score_entries("proton vpn", entries)
+            assert scored.len() == 1
+            assert scored[0].entry.id == entries[0].id
+            true
+        })?;
+        assert done
+    }
+}
+
+test "locale candidates include all preferred languages" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOODSTREAM_LOCALE", "fr-FR,es-VE")
+        let languages = default_languages()
+        assert languages.contains("fr_FR")
+        assert languages.contains("es_VE")
+        assert languages.contains("fr")
+        assert languages.contains("es")
+        std.sys.Env.Test.unset("BLOODSTREAM_LOCALE")
+    }
+}
+
+test "malformed loctable returns no aliases without trapping" {
+    let malformed = std.bytes.Bytes.new()
+    malformed.push_bytes(b"bplist00")
+    let z = 0u64
+    while z < 6u64 {
+        malformed.push_byte(0u8)
+        z += 1u64
+    }
+    malformed.push_byte(8u8)
+    malformed.push_byte(8u8)
+    malformed.push_u64_be(1u64)
+    malformed.push_u64_be(0u64)
+    malformed.push_u64_be(0xFFFFFFFFFFFFFFFCu64)
+    let languages: Vec<str> = ["en"]
+    assert localized_name_from_plist_bytes(malformed.into_vec(), languages) is .None
+}
+
 test "localized alias resolves system app display name" {
     provide { std.sys.Host } {
         let calc = "/System/Applications/Calculator.app"

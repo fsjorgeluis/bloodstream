@@ -46,28 +46,15 @@ priv fn add_language_candidate(mut list: Vec<str>, value: str) {
     list.push(value.clone())
 }
 
-priv fn locale_candidates() -> Vec<str> needs { std.sys.Env } {
-    let raw = match std.sys.Env.var("BLOODSTREAM_LOCALE") {
-        .Some(value) if !value.is_empty() => value,
-        _ => match std.sys.Env.var("LC_ALL") {
-            .Some(value) if !value.is_empty() => value,
-            _ => match std.sys.Env.var("LC_MESSAGES") {
-                .Some(value) if !value.is_empty() => value,
-                _ => match std.sys.Env.var("LANG") {
-                    .Some(value) if !value.is_empty() => value,
-                    _ => "en".clone(),
-                },
-            },
-        },
-    }
-    let comma_parts = std.text.split(raw.clone(), ",")
-    let comma = if comma_parts.len() > 0u64 { comma_parts[0].clone() } else { raw.clone() }
-    let dot_parts = std.text.split(comma.clone(), ".")
-    let dot = if dot_parts.len() > 0u64 { dot_parts[0].clone() } else { comma.clone() }
+priv fn append_locale_candidates(mut candidates: Vec<str>, raw: str) {
+    let dot_parts = std.text.split(raw.clone(), ".")
+    let dot = if dot_parts.len() > 0u64 { dot_parts[0].clone() } else { raw.clone() }
     let at_parts = std.text.split(dot.clone(), "@")
     let selected = if at_parts.len() > 0u64 { at_parts[0].clone() } else { dot.clone() }
+    if selected.is_empty() {
+        return
+    }
     let normalized = selected.replace("-", "_")
-    let candidates: Vec<str> = []
     add_language_candidate(mut candidates, normalized.clone())
     let lower = std.text.lower(normalized.clone())
     if lower.starts_with("zh") {
@@ -85,6 +72,27 @@ priv fn locale_candidates() -> Vec<str> needs { std.sys.Env } {
     let parts = std.text.split(normalized, "_")
     if parts.len() > 0u64 {
         add_language_candidate(mut candidates, parts[0].clone())
+    }
+}
+
+priv fn locale_candidates() -> Vec<str> needs { std.sys.Env } {
+    let raw = match std.sys.Env.var("BLOODSTREAM_LOCALE") {
+        .Some(value) if !value.is_empty() => value,
+        _ => match std.sys.Env.var("LC_ALL") {
+            .Some(value) if !value.is_empty() => value,
+            _ => match std.sys.Env.var("LC_MESSAGES") {
+                .Some(value) if !value.is_empty() => value,
+                _ => match std.sys.Env.var("LANG") {
+                    .Some(value) if !value.is_empty() => value,
+                    _ => "en".clone(),
+                },
+            },
+        },
+    }
+    let candidates: Vec<str> = []
+    let entries = std.text.split(raw, ",")
+    for entry in entries {
+        append_locale_candidates(mut candidates, entry.clone())
     }
     add_language_candidate(mut candidates, "en".clone())
     candidates
@@ -148,15 +156,35 @@ priv fn add_bundle(
     })
 }
 
+priv fn add_alias(mut aliases: Vec<str>, name: str, title: str) {
+    if name.is_empty() || name == title {
+        return
+    }
+    let lower = std.text.lower(name.clone())
+    for existing in aliases {
+        if std.text.lower(existing.clone()) == lower {
+            return
+        }
+    }
+    aliases.push(name.clone())
+}
+
 priv fn localized_aliases(app_path: str, title: str, languages: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
     let aliases: Vec<str> = []
     let contents = std.path.join(app_path, "Contents")
-    let resources = std.path.join(contents, "Resources")
-    let loctable = std.path.join(resources, "InfoPlist.loctable")
-    if localized_name_from_loctable(loctable, languages) is .Some(name) {
-        if name != title {
-            aliases.push(name)
-        }
+    let resources = std.path.join(contents.clone(), "Resources")
+    let loctable = std.path.join(resources.clone(), "InfoPlist.loctable")
+    if localized_name_from_loctable(loctable, languages.clone()) is .Some(name) {
+        add_alias(mut aliases, name, title.clone())
+        return aliases
+    }
+    if localized_name_from_strings(resources, languages) is .Some(name) {
+        add_alias(mut aliases, name, title.clone())
+        return aliases
+    }
+    let info_plist = std.path.join(contents, "Info.plist")
+    if localized_name_from_info_plist(info_plist) is .Some(name) {
+        add_alias(mut aliases, name, title)
     }
     aliases
 }
@@ -166,7 +194,163 @@ priv fn localized_name_from_loctable(path: str, languages: Vec<str>) -> Option<s
     localized_name_from_plist_bytes(data, languages)
 }
 
+priv fn localized_name_from_strings(resources: str, languages: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(resources.clone())? } catch { e => { let _ = e; return .None } }
+    let i = 0u64
+    while i < languages.len() {
+        let wanted = std.text.lower(languages[i].clone())
+        let j = 0u64
+        while j < entries.len() {
+            let entry_name = entries[j].name.clone()
+            if entries[j].kind == .Dir && entry_name.ends_with(".lproj") && entry_name.len() >= 6u64 {
+                let dir_lang = entry_name[0..entry_name.len() - 6u64].clone()
+                if std.text.lower(dir_lang) == wanted {
+                    let dir = std.path.join(resources.clone(), entry_name)
+                    let strings_path = std.path.join(dir, "InfoPlist.strings")
+                    if localized_name_from_strings_file(strings_path) is .Some(name) {
+                        return .Some(name)
+                    }
+                }
+            }
+            j += 1u64
+        }
+        i += 1u64
+    }
+    .None
+}
+
+priv fn localized_name_from_strings_file(path: str) -> Option<str> needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read(path)? } catch { e => { let _ = e; return .None } }
+    if std.bytes.starts_with(data, b"bplist00") {
+        return plist_top_display_name(data)
+    }
+    let text = match decode_strings_text(data) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    localized_name_from_strings_text(text)
+}
+
+priv fn decode_strings_text(data: [u8]) -> Option<str> {
+    if data.len() >= 2u64 && data[0u8] == 0xFEu8 && data[1u8] == 0xFFu8 {
+        return decode_utf16(data, 2u64, true)
+    }
+    if data.len() >= 2u64 && data[0u8] == 0xFFu8 && data[1u8] == 0xFEu8 {
+        return decode_utf16(data, 2u64, false)
+    }
+    if data.len() >= 4u64 && data[0u8] == 0u8 && data[1u8] != 0u8 {
+        return decode_utf16(data, 0u64, true)
+    }
+    let text = try { std.text.from_utf8_slice(data)? } catch { e => { let _ = e; return .None } }
+    .Some(text)
+}
+
+priv fn decode_utf16(data: [u8], start: u64, big_endian: bool) -> Option<str> {
+    if start >= data.len() {
+        return .Some("".clone())
+    }
+    let units = (data.len() - start) / 2u64
+    let out = std.text.with_capacity(units)
+    let i = 0u64
+    while i < units {
+        let unit_at = start + i * 2u64
+        let a = data[unit_at].to_u64()
+        let b = data[unit_at + 1u64].to_u64()
+        let first = if big_endian { (a << 8u64) | b } else { (b << 8u64) | a }
+        if first >= 0xD800u64 && first <= 0xDBFFu64 && i + 1u64 < units {
+            let next_at = unit_at + 2u64
+            let c = data[next_at].to_u64()
+            let d = data[next_at + 1u64].to_u64()
+            let second = if big_endian { (c << 8u64) | d } else { (d << 8u64) | c }
+            if second >= 0xDC00u64 && second <= 0xDFFFu64 {
+                let high = (first - 0xD800u64).to_u32()
+                let low = (second - 0xDC00u64).to_u32()
+                let cp = 0x10000u32 + (high << 10u32) + low
+                std.text.push_scalar(mut out, cp)
+                i += 2u64
+                continue
+            }
+        }
+        std.text.push_scalar(mut out, first.to_u32())
+        i += 1u64
+    }
+    .Some(out)
+}
+
+priv fn localized_name_from_strings_text(text: str) -> Option<str> {
+    let display = "".clone()
+    let name = "".clone()
+    for line in std.text.lines(text) {
+        let trimmed = std.text.trim(line.clone())
+        if trimmed.is_empty() || trimmed.starts_with("/*") || trimmed.starts_with("//") {
+            continue
+        }
+        let eq = try { std.text.find(trimmed.clone(), "=")? } catch { e => { let _ = e; continue } }
+        let key_part = trimmed[0..eq].clone()
+        let value_part = trimmed[eq + 1u64..].clone()
+        let key = strip_strings_quotes(key_part)
+        let value = strip_strings_quotes(value_part)
+        if key == "CFBundleDisplayName" && !value.is_empty() {
+            display = value
+        } else if key == "CFBundleName" && !value.is_empty() {
+            name = value
+        }
+    }
+    if !display.is_empty() {
+        return .Some(display)
+    }
+    if !name.is_empty() {
+        return .Some(name)
+    }
+    .None
+}
+
+priv fn strip_strings_quotes(value: str) -> str {
+    let trimmed = std.text.trim(value.clone())
+    let without_semicolon = if trimmed.ends_with(";") && trimmed.len() > 0u64 {
+        trimmed[0..trimmed.len() - 1u64].clone()
+    } else {
+        trimmed.clone()
+    }
+    let t = std.text.trim(without_semicolon)
+    if t.len() >= 2u64 && t.starts_with("\"") && t.ends_with("\"") {
+        return t[1u64..t.len() - 1u64].clone()
+    }
+    t.clone()
+}
+
+priv fn localized_name_from_info_plist(path: str) -> Option<str> needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read(path)? } catch { e => { let _ = e; return .None } }
+    if std.bytes.starts_with(data, b"bplist00") {
+        return plist_top_display_name(data)
+    }
+    let text = try { std.text.from_utf8_slice(data)? } catch { e => { let _ = e; return .None } }
+    if xml_value_for_key(text.clone(), "CFBundleDisplayName".clone()) is .Some(name) {
+        return .Some(name)
+    }
+    xml_value_for_key(text, "CFBundleName".clone())
+}
+
+priv fn xml_value_for_key(text: str, key: str) -> Option<str> {
+    let key_tag = "<key>${key}</key>"
+    let key_at = try { std.text.find_from(text.clone(), key_tag.clone(), 0u64)? } catch { e => { let _ = e; return .None } }
+    let after_key = key_at + key_tag.len()
+    let start_marker = "<string>"
+    let start_tag_at = try { std.text.find_from(text.clone(), start_marker.clone(), after_key)? } catch { e => { let _ = e; return .None } }
+    let value_start = start_tag_at + start_marker.len()
+    let end_marker = "</string>"
+    let end_at = try { std.text.find_from(text.clone(), end_marker.clone(), value_start)? } catch { e => { let _ = e; return .None } }
+    let value = std.text.trim(text[value_start..end_at].clone())
+    if value.is_empty() {
+        return .None
+    }
+    .Some(value)
+}
+
 priv fn plist_u64(data: [u8], at: u64, width: u64) -> u64 {
+    if width == 0u64 || width > 8u64 || at > data.len() || width > data.len() - at {
+        return 0u64
+    }
     let value = 0u64
     let i = 0u64
     while i < width {
@@ -176,6 +360,42 @@ priv fn plist_u64(data: [u8], at: u64, width: u64) -> u64 {
     value
 }
 
+priv fn plist_layout(data: [u8]) -> Option<(u64, u64, u64, u64, u64)> {
+    if data.len() < 40u64 {
+        return .None
+    }
+    if !std.bytes.starts_with(data, b"bplist00") {
+        return .None
+    }
+    let trailer = data.len() - 32u64
+    let offset_int_size = data[trailer + 6u64].to_u64()
+    let ref_size = data[trailer + 7u64].to_u64()
+    if offset_int_size == 0u64 || offset_int_size > 8u64 || ref_size == 0u64 || ref_size > 8u64 {
+        return .None
+    }
+    let num_objects = std.bytes.load_u64_be(data, trailer + 8u64)
+    let top_ref = std.bytes.load_u64_be(data, trailer + 16u64)
+    let offset_table = std.bytes.load_u64_be(data, trailer + 24u64)
+    if num_objects == 0u64 || top_ref >= num_objects {
+        return .None
+    }
+    if offset_table < 8u64 || offset_table >= trailer {
+        return .None
+    }
+    let available = trailer - offset_table
+    if num_objects > available / offset_int_size {
+        return .None
+    }
+    let top_off = match plist_object_offset(data, top_ref, offset_int_size, num_objects, offset_table) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    if (data[top_off].to_u64() >> 4u64) != 13u64 {
+        return .None
+    }
+    .Some((top_off, offset_int_size, ref_size, num_objects, offset_table))
+}
+
 priv fn plist_object_offset(
     data: [u8],
     index: u64,
@@ -183,13 +403,17 @@ priv fn plist_object_offset(
     num_objects: u64,
     offset_table: u64,
 ) -> Option<u64> {
-    if index >= num_objects {
+    if offset_int_size == 0u64 || offset_int_size > 8u64 || index >= num_objects {
+        return .None
+    }
+    if offset_table < 8u64 || offset_table >= data.len() {
+        return .None
+    }
+    let available = data.len() - offset_table
+    if index >= available / offset_int_size {
         return .None
     }
     let at = offset_table + index * offset_int_size
-    if at + offset_int_size > data.len() {
-        return .None
-    }
     let off = plist_u64(data, at, offset_int_size)
     if off >= data.len() {
         return .None
@@ -198,10 +422,13 @@ priv fn plist_object_offset(
 }
 
 priv fn plist_length(data: [u8], off: u64, info: u64) -> Option<(u64, u64)> {
+    if off >= data.len() {
+        return .None
+    }
     if info != 15u64 {
         return .Some((info, off + 1u64))
     }
-    if off + 2u64 > data.len() {
+    if off > data.len() - 2u64 {
         return .None
     }
     let marker = data[off + 1u64].to_u64()
@@ -220,7 +447,7 @@ priv fn plist_length(data: [u8], off: u64, info: u64) -> Option<(u64, u64)> {
     } else {
         return .None
     }
-    if off + 2u64 + width > data.len() {
+    if width > data.len() - (off + 2u64) {
         return .None
     }
     let count = plist_u64(data, off + 2u64, width)
@@ -240,15 +467,18 @@ priv fn plist_string(data: [u8], off: u64) -> Option<str> {
     }
     let count = length_info.0
     let start = length_info.1
+    if start > data.len() {
+        return .None
+    }
     if kind == 5u64 || kind == 7u64 {
-        if start + count > data.len() {
+        if count > data.len() - start {
             return .None
         }
         let text = try { std.text.from_utf8_slice(data[start..start + count])? } catch { e => { let _ = e; return .None } }
         return .Some(text)
     }
     if kind == 6u64 {
-        if start + count * 2u64 > data.len() {
+        if count > (data.len() - start) / 2u64 {
             return .None
         }
         let out = std.text.with_capacity(count)
@@ -284,7 +514,7 @@ priv fn plist_dict_value_offset(
     num_objects: u64,
     offset_table: u64,
 ) -> Option<u64> {
-    if dict_off >= data.len() {
+    if ref_size == 0u64 || ref_size > 8u64 || dict_off >= data.len() {
         return .None
     }
     let marker = data[dict_off].to_u64()
@@ -298,10 +528,19 @@ priv fn plist_dict_value_offset(
     }
     let count = length_info.0
     let start = length_info.1
-    let values_start = start + count * ref_size
-    if values_start + count * ref_size > data.len() {
+    if start > data.len() {
         return .None
     }
+    let available = data.len() - start
+    if count > available / ref_size {
+        return .None
+    }
+    let keys_bytes = count * ref_size
+    let remaining = available - keys_bytes
+    if count > remaining / ref_size {
+        return .None
+    }
+    let values_start = start + keys_bytes
     let wanted = std.text.lower(key.clone())
     let i = 0u64
     while i < count {
@@ -329,26 +568,40 @@ priv fn plist_dict_value_offset(
     .None
 }
 
-priv fn localized_name_from_plist_bytes(data: [u8], languages: Vec<str>) -> Option<str> {
-    if data.len() < 40u64 {
-        return .None
-    }
-    if !std.bytes.starts_with(data, b"bplist00") {
-        return .None
-    }
-    let trailer = data.len() - 32u64
-    let offset_int_size = data[trailer + 6u64].to_u64()
-    let ref_size = data[trailer + 7u64].to_u64()
-    if offset_int_size == 0u64 || offset_int_size > 8u64 || ref_size == 0u64 || ref_size > 8u64 {
-        return .None
-    }
-    let num_objects = std.bytes.load_u64_be(data, trailer + 8u64)
-    let top_ref = std.bytes.load_u64_be(data, trailer + 16u64)
-    let offset_table = std.bytes.load_u64_be(data, trailer + 24u64)
-    let top_off = match plist_object_offset(data, top_ref, offset_int_size, num_objects, offset_table) {
+priv fn plist_top_string(data: [u8], key: str) -> Option<str> {
+    let layout = match plist_layout(data) {
         .Some(value) => value,
         .None => return .None,
     }
+    let top_off = layout.0
+    let offset_int_size = layout.1
+    let ref_size = layout.2
+    let num_objects = layout.3
+    let offset_table = layout.4
+    let value_off = match plist_dict_value_offset(data, top_off, key, offset_int_size, ref_size, num_objects, offset_table) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    plist_string(data, value_off)
+}
+
+priv fn plist_top_display_name(data: [u8]) -> Option<str> {
+    if plist_top_string(data.clone(), "CFBundleDisplayName".clone()) is .Some(name) {
+        return .Some(name)
+    }
+    plist_top_string(data, "CFBundleName".clone())
+}
+
+priv fn localized_name_from_plist_bytes(data: [u8], languages: Vec<str>) -> Option<str> {
+    let layout = match plist_layout(data) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    let top_off = layout.0
+    let offset_int_size = layout.1
+    let ref_size = layout.2
+    let num_objects = layout.3
+    let offset_table = layout.4
     let i = 0u64
     while i < languages.len() {
         let candidate = languages[i].clone()

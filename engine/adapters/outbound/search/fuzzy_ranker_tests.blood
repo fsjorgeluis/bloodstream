@@ -109,6 +109,15 @@ test "fuzzy ranker matches localized aliases" {
     assert english[0].entry.title == "Calendar"
 }
 
+test "fuzzy ranker applies the 3-character floor by characters not bytes" {
+    let entries: Vec<bloodstream_engine.core.domain.AppEntry> = [
+        entry("Café Longitude Edition", "/Applications/Cafe Longitude Edition.app"),
+    ]
+    let scored = score_entries("éi", entries)
+    assert scored.len() == 1
+    assert scored[0].score < 60
+}
+
 test "fuzzy ranker handles accents and emoji without failing" {
     let accented = score_entries("café", fixtures())
     assert accented.len() == 1

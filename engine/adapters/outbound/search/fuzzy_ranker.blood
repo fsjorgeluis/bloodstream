@@ -39,7 +39,11 @@ pub fn score_entries(query: str, entries: Vec<bloodstream_engine.core.domain.App
     let cutoff = if highest > 0 { (highest * 85) / 100 } else { highest }
     // Suppress weak sparse subsequence matches (e.g. "cam" matching "Navicat Premium Lite")
     // for multi-character queries while keeping short two-character queries responsive.
-    let absolute_floor: i64 = if trimmed.len() >= 3u64 { 60i64 } else { 0i64 }
+    let char_count = 0u64
+    for _c in trimmed.chars() {
+        char_count += 1u64
+    }
+    let absolute_floor: i64 = if char_count >= 3u64 { 60i64 } else { 0i64 }
     let floor = if cutoff > absolute_floor { cutoff } else { absolute_floor }
     let kept: Vec<bloodstream_engine.core.domain.ScoredApp> = []
     for item in scored {
