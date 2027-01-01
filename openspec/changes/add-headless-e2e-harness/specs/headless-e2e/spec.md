@@ -38,11 +38,15 @@ E2E runs MUST use a temporary `BLOODSTREAM_DATA_DIR`, an isolated `UserDefaults`
 - **THEN** the app uses only its temporary defaults suite and does not register the global hotkey or modify the real `com.bloodstream.app` defaults
 
 ### Requirement: Engine headless scenario contract
-The engine scenario SHALL drive the real release `bloodstream-engine` over stdio JSON-RPC with a temp `BLOODSTREAM_DATA_DIR`. It MUST verify handshake/version, empty/term/calculator queries, malformed/unknown requests leaving the engine alive, concurrent request-id correlation, and `action.run` open/reveal effects. It MUST NOT require a GUI session, network, or hardware and MUST be runnable in CI.
+The engine scenario SHALL drive the real release `bloodstream-engine` over stdio JSON-RPC with a temp `BLOODSTREAM_DATA_DIR`. It MUST verify handshake/version, empty/term/calculator queries, malformed/unknown requests leaving the engine alive, concurrent id correlation, and `action.run`: `open` returns the expected open effect and `reveal` returns `-32602` (`Invalid params`). It MUST NOT require a GUI session, network, or hardware and MUST be runnable in CI.
 
 #### Scenario: Engine baseline scenario passes headlessly
 - **WHEN** `scripts/e2e.sh run engine-contract` runs on a machine with no logged-in GUI session
 - **THEN** it verifies the engine contract and persistence checks and exits `0`
+
+#### Scenario: Action run open and reveal contract
+- **WHEN** the scenario sends `action.run` with action `open` and then with action `reveal` for a valid app id
+- **THEN** `open` returns the expected `{effect:{kind:"open", value:"<path>"}}` result and `reveal` returns JSON-RPC error code `-32602` (`Invalid params`)
 
 ### Requirement: Engine persistence and output hygiene
 The engine scenario MUST verify usage persistence across a `kill -9` restart, schema `1` with `0700`/`0600` permissions, stdout JSON-RPC purity, and stderr diagnostics.
