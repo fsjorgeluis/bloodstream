@@ -94,6 +94,19 @@ priv fn calculator_syntax(move message: str) -> CalculatorError {
     CalculatorError { kind: .Syntax, message }
 }
 
+priv fn calculator_remainder(value: f64, divisor: f64) -> f64 {
+    let remainder = if value < 0.0 { -value } else { value }
+    let magnitude = if divisor < 0.0 { -divisor } else { divisor }
+    if remainder < magnitude { return if value < 0.0 { -remainder } else { remainder } }
+    let scaled = magnitude
+    while scaled <= remainder / 2.0 { scaled *= 2.0 }
+    while scaled >= magnitude {
+        if scaled <= remainder { remainder -= scaled }
+        scaled /= 2.0
+    }
+    if value < 0.0 { -remainder } else { remainder }
+}
+
 priv fn calculator_incomplete(move message: str) -> CalculatorError {
     CalculatorError { kind: .Incomplete, message }
 }
@@ -152,8 +165,7 @@ priv fn parse_term(mut parser: CalculatorParser) -> Result<f64, CalculatorError>
                 parser.cursor += 1u64
                 let divisor = parse_implicit_product(mut parser)?
                 if divisor == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Modulo by zero" }) }
-                let quotient = (value / divisor).to_i64().to_f64()
-                value -= quotient * divisor
+                value = calculator_remainder(value, divisor)
                 parser.percent_seen = false
                 if !calculator_is_finite(value) { return .Err(CalculatorError { kind: .Overflow, message: "Result is outside the finite range" }) }
             }
@@ -249,6 +261,7 @@ priv fn parse_postfix(mut parser: CalculatorParser) -> Result<f64, CalculatorErr
             .Some(op) if op == "°" => {
                 parser.cursor += 1u64
                 value *= 3.141592653589793 / 180.0
+                parser.percent_seen = false
             }
             .Some(op) if op == "!" => {
                 parser.cursor += 1u64
@@ -259,6 +272,7 @@ priv fn parse_postfix(mut parser: CalculatorParser) -> Result<f64, CalculatorErr
                 let product = 1.0
                 for factor in 2..(n.to_u64() + 1u64) { product *= factor.to_f64() }
                 value = product
+                parser.percent_seen = false
             }
             _ => break,
         }
@@ -431,6 +445,13 @@ priv fn calculator_function(name: str, value: f64) -> Result<f64, CalculatorErro
         return .Ok(if name == "acos" { 1.5707963267948966 - angle } else { angle })
     }
     if name == "sinh" || name == "cosh" || name == "tanh" {
+        if name == "tanh" {
+            if value > 20.0 { return .Ok(1.0) }
+            if value < -20.0 { return .Ok(-1.0) }
+            let decay = calculator_exp(-2.0 * (if value < 0.0 { -value } else { value }))
+            let result = (1.0 - decay) / (1.0 + decay)
+            return .Ok(if value < 0.0 { -result } else { result })
+        }
         let positive = calculator_exp(value)
         let negative = 1.0 / positive
         if name == "sinh" { return .Ok((positive - negative) / 2.0) }
@@ -686,7 +707,7 @@ priv fn calculator_function2(name: str, a: f64, b: f64) -> Result<f64, Calculato
     if name == "max" { return .Ok(if a > b { a } else { b }) }
     if name == "mod" {
         if b == 0.0 { return .Err(CalculatorError { kind: .DivisionByZero, message: "Modulo by zero" }) }
-        return .Ok(a - (a / b).to_i64().to_f64() * b)
+        return .Ok(calculator_remainder(a, b))
     }
     let n = a.to_i64()
     let r = b.to_i64()
@@ -713,11 +734,11 @@ pub fn calculator_format(value: f64) -> Result<str, CalculatorError> {
     if value == 0.0 { return .Ok("0") }
     let negative = value < 0.0
     let magnitude = if negative { -value } else { value }
-    let normalized = magnitude
     let exponent = 0i64
-    while normalized >= 10.0 { normalized /= 10.0; exponent += 1 }
-    while normalized < 1.0 { normalized *= 10.0; exponent -= 1 }
-    let rounded = (normalized * 100000000000.0 + 0.5).to_u64()
+    let unit = 1.0
+    while magnitude / unit >= 10.0 { unit *= 10.0; exponent += 1 }
+    while magnitude / unit < 1.0 { unit /= 10.0; exponent -= 1 }
+    let rounded = (magnitude / unit * 100000000000.0 + 0.5).to_u64()
     if rounded >= 1000000000000u64 { rounded = rounded / 10u64; exponent += 1 }
     let digits = std.text.show(rounded)
     let padded = std.bytes.Bytes.new()

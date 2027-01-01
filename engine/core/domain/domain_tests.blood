@@ -192,6 +192,10 @@ test "calculator handles postfix percentage degree and factorial" {
         .Value(value) => assert value.value > 0.5235 && value.value < 0.5237,
         .Error(_) => assert false,
     }
+    match calculator_evaluate("100+100%!") {
+        .Value(value) => assert value.value == 101.0,
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator handles logarithms and degree trigonometry" {
@@ -289,6 +293,19 @@ test "calculator formatter rounds to twelve significant plain decimal digits" {
     assert calculator_format(3.141592653589793).unwrap_or("bad") == "3.14159265359"
     assert calculator_format(0.000000001).unwrap_or("bad") == "0.000000001"
     assert calculator_format(-0.0).unwrap_or("bad") == "0"
+    assert calculator_format(100000000000.5).unwrap_or("bad") == "100000000001"
+    assert calculator_format(-100000000000.5).unwrap_or("bad") == "-100000000001"
+}
+
+test "calculator remainder retains low bits for large dividends" {
+    match calculator_evaluate("mod(1e17,3)") {
+        .Value(value) => assert value.value == 1.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("1e17 mod 3") {
+        .Value(value) => assert value.value == 1.0,
+        .Error(_) => assert false,
+    }
 }
 
 test "calculator serialization normalizes literals and implicit multiplication" {
@@ -344,6 +361,14 @@ test "calculator covers trigonometric hyperbolic and angle conversion functions"
             .Value(value) => assert value.value > expected - 0.00001 && value.value < expected + 0.00001,
             .Error(_) => assert false,
         }
+    }
+    match calculator_evaluate("tanh(1000)") {
+        .Value(value) => assert value.value == 1.0,
+        .Error(_) => assert false,
+    }
+    match calculator_evaluate("tanh(-1000)") {
+        .Value(value) => assert value.value == -1.0,
+        .Error(_) => assert false,
     }
     match calculator_evaluate("sin(pi)") {
         .Value(value) => assert value.value == 0.0 && value.copy_value == "0",
