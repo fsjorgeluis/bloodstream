@@ -178,13 +178,13 @@ launching apps after V1.1 and gains one capability per slice.
 
 | Status | Slice | Outcome / human demo | Features | Evidence / exit criteria |
 |--------|-------|----------------------|----------|--------------------------|
-| `[~]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
+| `[x]` | **V1.1 Search & launch apps (product)** | Promote the walking skeleton to `apps/macos/` and the minimal hexagonal `engine/`: app index of the three Applications dirs, fuzzy ranking, launch/activate existing instance, icons via `NSWorkspace`, panel across Spaces/monitors, full IME, keyboard navigation, engine supervision, ad-hoc signed `.app`. | L-02, L-03, L-04; RNF-01…RNF-05, RNF-12 | Release-build NFRs met on the fixed machine; Blood + Swift + RPC contract tests green; human demo finds and opens apps; README dev instructions. |
 | `[ ]` | **V1.2 Calculator** | Typing an arithmetic expression shows the result in the panel; Enter copies it; invalid input shows a clean error. | L-11 | Own parser in Blood (no `eval`), unit/property tests; demo expressions with parentheses, `%`, functions. |
 | `[ ]` | **V1.3 Settings, hotkey & launch at login** | Minimal settings window; change the global hotkey; toggle launch at login; both persist across restarts. | L-01, S-01, S-02 | Demo hotkey change and login toggle; persistence tests; hotkey reloads without relaunching. |
 | `[ ]` | **V1.4 Built-in commands** | Built-in commands searchable in the panel: open settings, restart engine, reveal selected app in Finder, quit app. | L-05 | Demo each command from the panel; failure paths show an error/toast. |
 | `[ ]` | **V1.5 Usage-aware ranking** | Frequently and recently used apps/commands rise in results; usage survives engine and app restarts. | L-06 | Demo ordering changes after use; `bsqlite` persistence and ranker policy tests. |
 
-**V1.1 progress note (2026-12-31):** Product implementation and automated verification complete; slice remains `[~]` (in progress) until the human demo checklist (task 6.1) and visual/accessibility sign-off (task 6.2) pass.
+**V1.1 closing note (2027-01-01):** Product implementation, automated verification, and release measurements complete; the human demo checklist (task 6.1) and visual/accessibility sign-off (task 6.2, including VoiceOver, Spaces/second monitor, appearance and Reduce Motion/Transparency checks) passed on 2027-01-01. Slice marked `[x]`.
 `engine/` is the single hexagonal Blood package (`bloodstream_engine`, toolchain `0.0.26`,
 `2026.1231.0-beta.0`) with app-only `system.hello`/`system.ping`/`query`/`action.run`, product
 SQLite schema `1` (`meta` + `usage`, `0700`/`0600`, newer-schema rejection), and RPC contract
@@ -198,12 +198,12 @@ valid, `com.bloodstream.app`), `scripts/smoke_rpc.sh`, `scripts/verify_state.sh`
 `7.76 ms`; text→results p95 `13.49 ms`; first frame `131.97 ms`; idle shell+engine
 `63.69 MiB / 0.030% CPU`; 600 s engine RPC soak `0 crashes / 0 protocol errors / 0 stalls`
 (46,472 requests; default 1 h soak configurable, full-hour run not completed this session). Evidence:
-`bench/results/2026-12-31-v1-1-search-launch-apps.md`. Automated-equivalent demo checks
-(build/launch, internal hotkey→panel show path, ranked results, kill/restart persistence, clean
-quit) passed; interactive physical/GUI sign-off (physical `⌥Space`, IME/emoji/`⌘V`, Spaces/
-second monitor/full-screen, VoiceOver, light/dark/Reduce Transparency/Motion visual review) was
-not executable in this non-interactive session and is recorded as not run/blocked in the results
-file for human sign-off.
+`bench/results/2026-12-31-v1-1-search-launch-apps.md`. Automated checks passed, and the
+human demo checklist (build/launch, physical hotkey, full-screen/Spaces/second monitor, IME/
+emoji/paste, ranked results/icons, keyboard open/activate, Esc/outside click/focus restore,
+kill/restart persistence, offline/no-AI/no-extensions, clean quit) plus the visual/accessibility
+sign-off (light/dark, Reduce Transparency/Motion, all states, scrolling, signature marks,
+VoiceOver, contrast) passed on 2027-01-01.
 
 **Exit criteria:** slices V1.1–V1.5 done; the app replaces the user's launcher for launching apps
 for 1 week without crashes; release-build latency, startup, and memory NFRs met.

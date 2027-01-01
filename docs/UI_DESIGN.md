@@ -5,8 +5,8 @@
 > **Read when:** you design or implement views, panel chrome, tokens, themes, or UX changes in
 > `apps/macos/`.
 > **Status:** V1.1 design foundation implemented in product `apps/macos/` (2026-12-31, change
-> `v1-1-search-launch-apps`; automated checks complete, interactive visual/VoiceOver sign-off
-> pending): tokens, vibrancy panel, hero search, flow hairline, result rows
+> `v1-1-search-launch-apps`), with automated checks and human visual/VoiceOver sign-off complete
+> (2027-01-01): tokens, vibrancy panel, hero search, flow hairline, result rows
 > with selection rail, flow bar, pulse glyph, states/copy, accessibility, and adaptation. Accent/
 > appearance settings UI is deferred to V1.3 (settings window) and V6.2 (themes & accessibility);
 > V1.1 establishes the runtime token layer so those settings change values, not structure.
@@ -249,6 +249,6 @@ panel follows the system appearance and default Indigo accent with no settings U
 
 | Slice | Design scope | Status |
 |---|---|---|
-| V1.1 | Foundation: tokens, vibrancy panel, hero search, flow hairline, result rows with selection rail, flow bar with keycaps, empty/no-results/error states, Pulse glyph, accessibility/adaptation, benchmark verification | Implemented in V1.1 (`v1-1-search-launch-apps`) |
+| V1.1 | Foundation: tokens, vibrancy panel, hero search, flow hairline, result rows with selection rail, flow bar with keycaps, empty/no-results/error states, Pulse glyph, accessibility/adaptation, benchmark verification | Implemented in V1.1 (`v1-1-search-launch-apps`), human sign-off passed 2027-01-01 |
 | V1.3 | Settings window: Accent (`Indigo`/`Neutral`/`System`) and Appearance (`System`/`Light`/`Dark`) preferences, persisted | Planned |
 | V6.2 | Themes, transparency preference, VoiceOver/theme QA, onboarding polish | Planned |

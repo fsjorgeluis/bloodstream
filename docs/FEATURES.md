@@ -67,9 +67,9 @@ only when the slice's end-to-end human demo passes on `main`.
 | ID | Feature | Priority | Phase | Status | Notes |
 |----|---------|----------|-------|--------|-------|
 | L-01 | Configurable global hotkey (show/hide panel) | P0 | 1 | Proposed | Swift; validate `pkg/objc` only if used from Blood |
-| L-02 | Non-activating panel, multi-monitor and multi-Space | P0 | 1 | In progress | **V1.1 product (automated complete; human visual/VoiceOver sign-off pending):** borderless non-activating `NSPanel` on the pointer display across Spaces/full-screen with focus restore and outside-click hide, styled with the "pulse / stream" tokens, vibrancy panel, flow hairline, selection rail, flow bar, and states from `docs/UI_DESIGN.md`; automatic light/dark + Reduce Motion/Transparency + accessibility labels. Accent/appearance settings UI is planned for V1.3 (settings) / V6.2 (themes & accessibility) |
-| L-03 | Fuzzy search over apps and commands with ranking | P0 | 1 | In progress | **V1.1 product (automated complete; human demo sign-off pending):** app-only `query` with `pkg/fuzzy`, deterministic score/title/path ordering, 85% relative cutoff, score floor 60 for 3+ chars, limit clamp 1..20, and app item shape. Usage-aware ranking is V1.5; extension command search returns in Phase 3 |
-| L-04 | Launch apps and activate existing instance | P0 | 1 | In progress | **V1.1 product (automated complete; human demo sign-off pending):** `action.run` open effect executed by the shell via `NSWorkspace` (activates existing instance), cached 28 pt icons, usage persisted in SQLite product schema `1` (`meta` + `usage`, `0700`/`0600`); usage does not alter ranking until V1.5 |
+| L-02 | Non-activating panel, multi-monitor and multi-Space | P0 | 1 | Done | **V1.1 product (automated + human visual/VoiceOver sign-off complete, 2027-01-01):** borderless non-activating `NSPanel` on the pointer display across Spaces/full-screen with focus restore and outside-click hide, styled with the "pulse / stream" tokens, vibrancy panel, flow hairline, selection rail, flow bar, and states from `docs/UI_DESIGN.md`; automatic light/dark + Reduce Motion/Transparency + accessibility labels. Accent/appearance settings UI is planned for V1.3 (settings) / V6.2 (themes & accessibility) |
+| L-03 | Fuzzy search over apps and commands with ranking | P0 | 1 | Done | **V1.1 product (automated + human demo sign-off complete, 2027-01-01):** app-only `query` with `pkg/fuzzy`, deterministic score/title/path ordering, 85% relative cutoff, score floor 60 for 3+ chars, limit clamp 1..20, and app item shape. Usage-aware ranking is V1.5; extension command search returns in Phase 3 |
+| L-04 | Launch apps and activate existing instance | P0 | 1 | Done | **V1.1 product (automated + human demo sign-off complete, 2027-01-01):** `action.run` open effect executed by the shell via `NSWorkspace` (activates existing instance), cached 28 pt icons, usage persisted in SQLite product schema `1` (`meta` + `usage`, `0700`/`0600`); usage does not alter ranking until V1.5 |
 | L-05 | Built-in commands (settings, quit, restart engine, reveal app…) | P0 | 1 | Proposed | |
 | L-06 | Adaptive ranking from usage history | P1 | 1–2 | Proposed | Frequency + recency weight, stored in SQLite |
 | L-07 | Aliases and keywords per command | P1 | 2 | Proposed | |
@@ -192,8 +192,8 @@ CPU `0.030%` over 300 s; RNF-08 app `6012 KiB (5.87 MiB)`; RNF-12 `kill -9`/rest
 and clean engine stop on quit verified; 600 s engine RPC soak `0 crashes / 0 protocol errors /
 0 stalls` over 46,472 requests (default 1 h soak configurable; full-hour run not completed in
 this session). Full method/aggregates:
-`bench/results/2026-12-31-v1-1-search-launch-apps.md`; interactive visual/VoiceOver sign-off
-remains a human checklist item (not executable in the non-interactive measurement session).
+`bench/results/2026-12-31-v1-1-search-launch-apps.md`; interactive human demo and visual/
+VoiceOver sign-off passed on 2027-01-01.
 
 ---
 

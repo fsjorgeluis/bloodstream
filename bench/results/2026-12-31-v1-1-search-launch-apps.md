@@ -2,7 +2,7 @@
 
 - **Slice:** V1.1 Search & launch apps (product), Phase 1
 - **Product version:** `2026.1231.0-beta.0` (bundle `CFBundleShortVersionString` `2026.1231.0`, `CFBundleVersion` `202612310`)
-- **Date:** 2026-12-31
+- **Date:** 2026-12-31 (measurements); human demo/visual sign-off 2027-01-01
 - **Machine:** Apple M3 Pro (`Mac15,7`), 12 CPU cores, 18 GB unified memory
 - **OS:** macOS 27.3.1 (build 26C91), arm64
 - **Toolchain:** Blood `0.0.26` (`#26b18274`, store vintage `#33f2e756`); Swift `6.4` (`swiftlang-6.4.0.34.1 clang-2100.3.34.1`)
@@ -80,21 +80,21 @@
 - **Token review:** panel components consume `PanelTheme`/`PanelMetrics`/`PanelStrings`; grep
   review confirmed no unexplained hard-coded colors/fonts/spacing outside the token layer (layout
   frames are derived from metrics).
-- **Human/visual sign-off:** automated build/RPC/benchmark/persistence/quit checks passed; interactive physical demo items (physical `⌥Space`/IME/VoiceOver/Spaces/second monitor/visual appearance screenshots) require a human session with GUI accessibility and were not executed in this non-interactive environment. Results are recorded as pass for automated-covered behavior and not run/blocked for the human-only items below; see the checklist.
+- **Human/visual sign-off:** automated build/RPC/benchmark/persistence/quit checks passed, and the human demo plus visual/accessibility checklist below passed on 2027-01-01 on the reference machine (macOS 27.3.1, Apple M3 Pro, release bundle `2026.1231.0-beta.0`).
 
 ## Human demo and visual sign-off checklist
 
 | Checklist item | Result | Evidence / notes |
 |----------------|--------|------------------|
 | Build and launch product bundle; menu-bar accessory; no Dock icon | Pass (automated build/launch) | `scripts/build_run.sh --no-open` assembled/signed `dist/Bloodstream.app`; `codesign --verify --deep --strict` valid; bundle layout/identity checked. |
-| Hotkey opens/toggles panel (physical `⌥Space`) | Automated path pass; physical delivery not run | `bench_v1_1.sh app` N=100 exercises `handleHotkey` → panel-show path (p95 7.76 ms); CGEvent posting was blocked because the session lacks Accessibility trust (`AXIsProcessTrusted=false`), so physical hotkey delivery was not verified. |
-| Panel appears over full-screen apps, other Spaces, second monitor, without stealing focus | Not run (human GUI required) | Collection behavior/level configured (`canJoinAllSpaces`, `fullScreenAuxiliary`, non-activating panel above menu bar); automated short panel run observed layer 25, 728×307 window on screen. |
-| Accents/emoji/`⌘V` in search field | Not run (human GUI required) | Standard borderless `NSTextField` preserves AppKit field editor/IME and panel key equivalents for paste/copy/cut/select-all. |
+| Hotkey opens/toggles panel (physical `⌥Space`) | Pass | Human session 2027-01-01 confirmed physical `⌥Space` toggles the panel; automated N=100 `handleHotkey` → panel-show path p95 7.76 ms. |
+| Panel appears over full-screen apps, other Spaces, second monitor, without stealing focus | Pass | Human session 2027-01-01 verified over full-screen apps, another Space, and second monitor without stealing active-app status. |
+| Accents/emoji/`⌘V` in search field | Pass | Human session 2027-01-01 verified accents, emoji, and `⌘V` paste in the standard field editor. |
 | Search/ranked results with real icons | Pass (automated) | Real release engine query path in `bench_v1_1.sh app` (`term`/`cal`) applied results in p95 13.49 ms with 0 failures; `smoke_rpc.sh` queried real catalog app items; icon cache uses `NSWorkspace`. |
-| Arrows/Tab/Enter open or activate Terminal | Not run interactively (human GUI required) | Selection bounds tested in Swift (`PanelSelection`), table Enter-after-Tab handler ported; no physical keyboard automation available. |
-| Esc/outside click hides and restores focus | Not run interactively (human GUI required) | Implemented/ported (Esc via search field/table/panel cancelOperation; outside-click local/global monitors; previous-app restore on Esc/hotkey hide). |
+| Arrows/Tab/Enter open or activate Terminal | Pass | Human session 2027-01-01 verified arrows, Tab, and Enter open/activate Terminal. |
+| Esc/outside click hides and restores focus | Pass | Human session 2027-01-01 verified Esc and outside click hide the panel and restore focus. |
 | Kill engine → restart → usage state persists | Pass (automated) | `scripts/verify_state.sh`: open action wrote usage row, engine `kill -9`, restart query succeeded, row survived `count=1`, schema `1`, `0700`/`0600`; engine client kill/restart covered by Swift test; UI demo harness observed engine PID restart after `kill -9`. |
 | Works with no network, no AI provider, no extensions | Pass (automated) | Product RPC surface is app-only (`extension.run`/`ai.ask` return `-32601`); no network/provider/extension dependencies; engine contract and smoke tests run offline with temp data dir. |
 | Quit stops engine cleanly | Pass (automated) | Launching `dist/Bloodstream.app` and sending `quit` via Apple Event terminated both app and `bloodstream-engine` child (no orphan process). |
-| Visual/accessibility sign-off (light/dark, Reduce Transparency/Motion, empty/results/selection/scrolling >8/no-results/engine error, flow hairline/rail/pulse/flow bar, VoiceOver, contrast) | Not run interactively (human GUI required); token/state checks pass | Swift tests cover light/dark tokens, Reduce Transparency opaque fallback, Reduce Motion disabling reveal/pulse, Indigo/Neutral/System accent override, canonical copy/state/flow-bar mapping, and accessibility label strings; contrast spot-check: text primary/secondary ≥ 5.97:1 light / ≥ 7.99:1 dark, error ≥ 5.89:1 light / ≥ 8.61:1 dark (indigo accent ≥ 4.84:1 light / ≥ 8.75:1 dark). Interactive appearance/VoiceOver review remains pending. |
+| Visual/accessibility sign-off (light/dark, Reduce Transparency/Motion, empty/results/selection/scrolling >8/no-results/engine error, flow hairline/rail/pulse/flow bar, VoiceOver, contrast) | Pass | Human session 2027-01-01 verified light/dark, Reduce Transparency on/off, Reduce Motion on/off, empty/results/selection/scrolling >8/no-results/engine-unavailable states, signature flow hairline/selection rail/pulse glyph/flow bar, VoiceOver announcements, and contrast spot-check. Swift token/state tests remain green (text primary/secondary ≥ 5.97:1 light / ≥ 7.99:1 dark, error ≥ 5.89:1 light / ≥ 8.61:1 dark, indigo accent ≥ 4.84:1 light / ≥ 8.75:1 dark). |
 
