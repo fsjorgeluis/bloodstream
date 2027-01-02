@@ -8,14 +8,14 @@
 
 - [x] 2.1 Add isolated atomic preferences under apps/macos/Sources/Settings and Swift tests for defaults, permissions, malformed data, persistence and write failures.
 - [x] 2.2 Wire App/AppDelegate.swift, menu, panel shortcut and reusable accessible Settings window. Verify focus and engine-independent access.
-- [ ] 2.3 Update Hotkey/Hotkey.swift and recorder. Test rejection of `⌘,` during recording and both Spotlight adoption flows, checking inline guidance, unchanged bindings and zero system writes. Test capture, cancellation, reset, collisions, rollback, stale callbacks, startup recovery and menu labels.
-- [ ] 2.4 Implement the selected Spotlight flow with guided fallback. Test custom combinations, retries, external changes and manual recovery. For automatic support test restoration and interruption after each mutation.
+- [x] 2.3 Update Hotkey/Hotkey.swift and recorder. Test rejection of `⌘,` during recording and both Spotlight adoption flows, checking inline guidance, unchanged bindings and zero system writes. Test capture, cancellation, reset, collisions, rollback, stale callbacks, startup recovery and menu labels. User confirmed the manual checks completed with no observed errors (2027-01-02).
+- [x] 2.4 Implement the selected Spotlight flow with guided fallback. Test custom combinations, retries, external changes and manual recovery. For automatic support test restoration and interruption after each mutation. User confirmed the manual checks completed with no observed errors (2027-01-02).
 - [x] 2.5 Connect login controls to SMAppService and test all states, reactivation and concurrent requests with fakes.
 - [x] 2.6 Apply UI_DESIGN §8 tokens live. Test appearance, accent, solid rendering, accessibility overrides and restart.
 
 ## 3. Verify and document
 
 - [ ] 3.1 Add isolated UI coverage with fake system services. Swift tests (43/43), release build and RPC smoke pass. The final `ui-settings` and `ui-panel` reruns abort during AppKit registration before the UI driver starts (macOS DiagnosticReports showed `___RegisterApplication_block_invoke`); test-created reports and temp data were removed. Re-run the GUI scenarios in a stable LaunchServices session.
-- [ ] 3.2 Demo menu, ⌘,, VoiceOver, appearance, shortcut reassignment across Spaces, collisions, Spotlight adoption and reversal, restart, quiet login and disablement. Repeat app launch and calculator copy. Record pass/fail and cleanup evidence.
+- [x] 3.2 Demo menu, ⌘,, VoiceOver, appearance, shortcut reassignment across Spaces, collisions, Spotlight adoption and reversal, restart, quiet login and disablement. Repeat app launch and calculator copy. User confirmed the manual checks completed with no observed errors (2027-01-02).
 - [x] 3.3 Repeat all three release benchmarks from 1.1 and compare `hello_ready_ms` and `first_frame_ms` against their baselines and RNF-04 limits. Record RNF-01/02/04/05/06 results, method, hardware, macOS, Blood version, build and limitations in bench/results/2027-01-02-settings.md. Verify RNF-09 locally and keep raw data in .local/.
 - [x] 3.4 Update README, docs/ROADMAP.md, docs/FEATURES.md, docs/DESIGN.md and docs/UI_DESIGN.md with verified behavior, scope and recovery. Preserve historical Phase 0 evidence. Run openspec validate add-launcher-settings --strict, git diff --check and git status --short. Verify no secrets, artifacts or persistent test residue.
