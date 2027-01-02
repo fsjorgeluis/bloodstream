@@ -36,11 +36,12 @@ final class SettingsWindowController: NSWindowController {
         window.contentView = NSHostingView(rootView: SettingsForm(
             preferences: preferences,
             loginService: loginService,
-            onChange: { [weak self] value in
+            onChange: { [weak self] value, retryShortcutRegistration in
                 guard let self else { return false }
                 let committed = PreferenceChangeTransaction.commit(
                     previous: self.preferences,
                     candidate: value,
+                    retryShortcutRegistration: retryShortcutRegistration,
                     prepareShortcut: prepareShortcut,
                     activate: onChange,
                     persist: { try self.store.save($0) }
@@ -119,13 +120,13 @@ private struct SettingsForm: View {
     @State private var spotlightGuidanceVisible = false
     @State private var loginItemState: LoginItemState = .disabled
     @State private var loginMessage: String?
-    let onChange: (LauncherPreferences) -> Bool
+    let onChange: (LauncherPreferences, Bool) -> Bool
     let onCaptureChanged: (Bool) -> Void
 
     init(
         preferences: LauncherPreferences,
         loginService: LoginItemServicing,
-        onChange: @escaping (LauncherPreferences) -> Bool,
+        onChange: @escaping (LauncherPreferences, Bool) -> Bool,
         onCaptureChanged: @escaping (Bool) -> Void
     ) {
         _preferences = State(initialValue: preferences)
@@ -354,7 +355,7 @@ private struct SettingsForm: View {
                             var next = preferences
                             next.hotkeyKeyCode = shortcut.keyCode
                             next.hotkeyModifiers = shortcut.modifiers
-                            if onChange(next) {
+                            if onChange(next, true) {
                                 preferences = next
                                 shortcutError = nil
                                 stopCapture()
@@ -427,7 +428,7 @@ private struct SettingsForm: View {
             set: { value in
                 var next = preferences
                 next[keyPath: keyPath] = value
-                if onChange(next) { preferences = next }
+                if onChange(next, false) { preferences = next }
             }
         )
     }
@@ -463,7 +464,7 @@ private struct SettingsForm: View {
         var next = preferences
         next.hotkeyKeyCode = LauncherShortcut.defaultValue.keyCode
         next.hotkeyModifiers = LauncherShortcut.defaultValue.modifiers
-        if onChange(next) {
+        if onChange(next, true) {
             preferences = next
             shortcutError = nil
         } else {

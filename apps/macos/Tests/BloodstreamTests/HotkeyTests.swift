@@ -81,6 +81,20 @@ final class HotkeyTests: XCTestCase {
         XCTAssertEqual(saved, candidate)
     }
 
+    func testExplicitShortcutRetryRegistersUnchangedShortcut() {
+        var prepared: LauncherShortcut?
+        XCTAssertTrue(PreferenceChangeTransaction.commit(
+            previous: .defaults,
+            candidate: .defaults,
+            retryShortcutRegistration: true,
+            prepareShortcut: { prepared = $0; return true },
+            activate: { $0 == .defaults },
+            persist: { _ in }
+        ))
+        XCTAssertEqual(prepared, LauncherShortcut(keyCode: LauncherPreferences.defaults.hotkeyKeyCode,
+                                                  modifiers: LauncherPreferences.defaults.hotkeyModifiers))
+    }
+
     func testPreferenceChangeDoesNotPersistWhenRegistrationFails() {
         var didPersist = false
         var candidate = LauncherPreferences.defaults
