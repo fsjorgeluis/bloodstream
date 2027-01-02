@@ -76,9 +76,14 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
     private var lastAnnouncedContent: PanelContentState?
     private var accessibilityObserver: NSObjectProtocol?
 
-    init(engineClient: EngineClient) {
-        let initialTheme = PanelTheme.current()
+    init(engineClient: EngineClient, preferences: LauncherPreferences = .defaults) {
+        let initialTheme = PanelTheme.current(
+            accent: preferences.accent.panelAccent,
+            appearance: preferences.appearance.panelAppearance,
+            forceSolid: preferences.transparency == .solid
+        )
         self.engineClient = engineClient
+        self.preferences = preferences
         self.theme = initialTheme
         self.panel = PanelWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),

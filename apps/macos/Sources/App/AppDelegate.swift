@@ -27,16 +27,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        if !isE2EMode {
-            setupStatusItem()
-        }
-
         let client = EngineClient(engineURL: EngineClient.defaultEngineURL())
         engineClient = client
         let preferencesStore = LauncherPreferencesStore(dataDirectory: LauncherPreferencesStore.defaultDataDirectory())
         self.preferencesStore = preferencesStore
-        let panel = PanelController(engineClient: client)
-        panel.applyPreferences(preferencesStore.load())
+        let preferences = preferencesStore.load()
+        if !isE2EMode {
+            setupStatusItem(shortcut: LauncherShortcut(keyCode: preferences.hotkeyKeyCode,
+                                                       modifiers: preferences.hotkeyModifiers))
+        }
+
+        let panel = PanelController(engineClient: client, preferences: preferences)
         panel.onSettings = { [weak self] in self?.showSettings() }
         panelController = panel
 
@@ -100,8 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey.onHotkey = { [weak self] timestamp in
             self?.panelController?.handleHotkey(timestamp: timestamp)
         }
-        let saved = preferencesStore.load()
-        let savedShortcut = LauncherShortcut(keyCode: saved.hotkeyKeyCode, modifiers: saved.hotkeyModifiers)
+        let savedShortcut = LauncherShortcut(keyCode: preferences.hotkeyKeyCode, modifiers: preferences.hotkeyModifiers)
         if !hotkey.register(shortcut: savedShortcut) {
             DispatchQueue.main.async { [weak self] in
                 self?.showHotkeyRegistrationFailure()
@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    private func setupStatusItem() {
+    private func setupStatusItem(shortcut: LauncherShortcut) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             let image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Bloodstream")
@@ -131,8 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let showItem = NSMenuItem(title: "Show Panel", action: #selector(showPanelFromMenu), keyEquivalent: "")
         showItem.target = self
-        let current = LauncherPreferencesStore(dataDirectory: LauncherPreferencesStore.defaultDataDirectory()).load()
-        showItem.title = "Show Panel (\(LauncherShortcut(keyCode: current.hotkeyKeyCode, modifiers: current.hotkeyModifiers).displayString))"
+        showItem.title = "Show Panel (\(shortcut.displayString))"
         showPanelMenuItem = showItem
         menu.addItem(showItem)
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
