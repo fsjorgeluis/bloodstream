@@ -7,11 +7,12 @@ struct LauncherShortcut: Equatable {
 
     static let defaultValue = LauncherShortcut(keyCode: UInt16(kVK_Space), modifiers: UInt32(optionKey))
     static let settings = LauncherShortcut(keyCode: UInt16(kVK_ANSI_Comma), modifiers: UInt32(cmdKey))
-    static let permittedModifiers = UInt32(cmdKey | optionKey | controlKey | shiftKey)
+    static let requiredModifiers = UInt32(cmdKey | optionKey | controlKey)
+    static let permittedModifiers = requiredModifiers | UInt32(shiftKey)
 
     var validationMessage: String? {
         guard keyCode <= 127 else { return "Choose a supported key." }
-        guard modifiers & Self.permittedModifiers != 0 else { return "Hold Command, Option, or Control with the key." }
+        guard modifiers & Self.requiredModifiers != 0 else { return "Hold Command, Option, or Control with the key." }
         guard modifiers & ~Self.permittedModifiers == 0 else { return "That modifier combination is not supported." }
         if self == Self.settings { return "⌘, is reserved for Settings." }
         return nil

@@ -3,6 +3,7 @@ import SwiftUI
 
 final class SettingsWindowController: NSWindowController {
     private let store: LauncherPreferencesStore
+    private let prepareShortcut: (LauncherShortcut) -> Bool
     private let onChange: (LauncherPreferences) -> Bool
     private let onChangeCommitted: (Bool) -> Void
     private let loginService: LoginItemServicing
@@ -10,12 +11,14 @@ final class SettingsWindowController: NSWindowController {
 
     init(
         store: LauncherPreferencesStore,
+        prepareShortcut: @escaping (LauncherShortcut) -> Bool,
         onChange: @escaping (LauncherPreferences) -> Bool,
         onChangeCommitted: @escaping (Bool) -> Void = { _ in },
         onCaptureChanged: @escaping (Bool) -> Void,
         loginService: LoginItemServicing = MainAppLoginItemService()
     ) {
         self.store = store
+        self.prepareShortcut = prepareShortcut
         self.onChange = onChange
         self.onChangeCommitted = onChangeCommitted
         self.loginService = loginService
@@ -38,6 +41,7 @@ final class SettingsWindowController: NSWindowController {
                 let committed = PreferenceChangeTransaction.commit(
                     previous: self.preferences,
                     candidate: value,
+                    prepareShortcut: prepareShortcut,
                     activate: onChange,
                     persist: { try self.store.save($0) }
                 )
@@ -73,6 +77,7 @@ final class SettingsWindowController: NSWindowController {
         let committed = PreferenceChangeTransaction.commit(
             previous: preferences,
             candidate: value,
+            prepareShortcut: prepareShortcut,
             activate: onChange,
             persist: { try store.save($0) }
         )
@@ -184,6 +189,7 @@ private struct SettingsForm: View {
             VStack(spacing: 5) {
                 ForEach(SettingsSection.allCases) { item in
                     Button {
+                        if item != .shortcuts && isCapturingShortcut { stopCapture() }
                         section = item
                     } label: {
                         HStack(spacing: 11) {

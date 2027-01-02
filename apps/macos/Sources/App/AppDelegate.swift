@@ -154,11 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController?.hidePanel(restoreFocus: false)
         guard let preferencesStore else { return }
         if settingsWindowController == nil {
-            settingsWindowController = SettingsWindowController(store: preferencesStore, onChange: { [weak self] value in
+            settingsWindowController = SettingsWindowController(store: preferencesStore, prepareShortcut: { [weak self] shortcut in
+                self?.hotkeyManager?.prepareReconfigure(to: shortcut) ?? true
+            }, onChange: { [weak self] value in
                 guard let self else { return false }
-                if let hotkey = self.hotkeyManager,
-                   !hotkey.prepareReconfigure(to: LauncherShortcut(keyCode: value.hotkeyKeyCode,
-                                                                   modifiers: value.hotkeyModifiers)) { return false }
                 self.panelController?.applyPreferences(value)
                 self.showPanelMenuItem?.title = "Show Panel (\(LauncherShortcut(keyCode: value.hotkeyKeyCode, modifiers: value.hotkeyModifiers).displayString))"
                 return true

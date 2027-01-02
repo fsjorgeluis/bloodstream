@@ -17,6 +17,7 @@ final class HotkeyTests: XCTestCase {
 
     func testRequiresSupportedModifierAndKey() {
         XCTAssertNotNil(LauncherShortcut(keyCode: 0, modifiers: 0).validationMessage)
+        XCTAssertNotNil(LauncherShortcut(keyCode: 0, modifiers: UInt32(shiftKey)).validationMessage)
         XCTAssertNotNil(LauncherShortcut(keyCode: 128, modifiers: UInt32(cmdKey)).validationMessage)
         XCTAssertNil(LauncherShortcut(keyCode: 0, modifiers: UInt32(cmdKey | shiftKey)).validationMessage)
     }
@@ -52,6 +53,7 @@ final class HotkeyTests: XCTestCase {
         let committed = PreferenceChangeTransaction.commit(
             previous: active,
             candidate: candidate,
+            prepareShortcut: { _ in true },
             activate: { value in
                 activationLog.append(value)
                 active = value
@@ -65,6 +67,20 @@ final class HotkeyTests: XCTestCase {
         XCTAssertEqual(active, .defaults)
     }
 
+    func testAccentChangeSkipsUnavailableShortcut() {
+        var candidate = LauncherPreferences.defaults
+        candidate.accent = .neutral
+        var saved: LauncherPreferences?
+        XCTAssertTrue(PreferenceChangeTransaction.commit(
+            previous: .defaults,
+            candidate: candidate,
+            prepareShortcut: { _ in XCTFail("Unexpected registration attempt"); return false },
+            activate: { $0 == candidate },
+            persist: { saved = $0 }
+        ))
+        XCTAssertEqual(saved, candidate)
+    }
+
     func testPreferenceChangeDoesNotPersistWhenRegistrationFails() {
         var didPersist = false
         var candidate = LauncherPreferences.defaults
@@ -73,7 +89,8 @@ final class HotkeyTests: XCTestCase {
         let committed = PreferenceChangeTransaction.commit(
             previous: .defaults,
             candidate: candidate,
-            activate: { _ in false },
+            prepareShortcut: { _ in false },
+            activate: { _ in true },
             persist: { _ in didPersist = true }
         )
         XCTAssertFalse(committed)

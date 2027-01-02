@@ -103,9 +103,14 @@ enum PreferenceChangeTransaction {
     static func commit(
         previous: LauncherPreferences,
         candidate: LauncherPreferences,
+        prepareShortcut: (LauncherShortcut) -> Bool,
         activate: (LauncherPreferences) -> Bool,
         persist: (LauncherPreferences) throws -> Void
     ) -> Bool {
+        if previous.hotkeyKeyCode != candidate.hotkeyKeyCode || previous.hotkeyModifiers != candidate.hotkeyModifiers {
+            let shortcut = LauncherShortcut(keyCode: candidate.hotkeyKeyCode, modifiers: candidate.hotkeyModifiers)
+            guard prepareShortcut(shortcut) else { return false }
+        }
         guard activate(candidate) else { return false }
         do {
             try persist(candidate)
