@@ -5,13 +5,13 @@
       "source": "fsjorgeluis/forge-skills",
       "sourceType": "github",
       "skillPath": "skills/pr-address-feedback/SKILL.md",
-      "computedHash": "410df1f4d466f3b0c200e149475580ed578e51840cc37151a24eababc6d295a0"
+      "computedHash": "be15a9083cd7ec982f215195319af0b1eca9a55ed1a0afe2dd6c0f94ddee0cdb"
     },
     "pr-review": {
       "source": "fsjorgeluis/forge-skills",
       "sourceType": "github",
       "skillPath": "skills/pr-review/SKILL.md",
-      "computedHash": "7e5ee95bf234c910680b0d9794e50f1d4fc749f847f16f8c2dbdb709a4d72d1b"
+      "computedHash": "622adbc2225f34cf68c596636a75cc16130d58faa8a224a8455581b2b3b92a9f"
     },
     "pr-writer": {
       "source": "fsjorgeluis/forge-skills",
