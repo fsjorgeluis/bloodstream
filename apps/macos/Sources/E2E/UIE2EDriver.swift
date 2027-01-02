@@ -2,6 +2,16 @@ import AppKit
 import Darwin
 import Foundation
 
+final class E2ELoginItemService: LoginItemServicing {
+    private(set) var state: LoginItemState = .disabled
+
+    func setEnabled(_ enabled: Bool) throws {
+        state = enabled ? .enabled : .disabled
+    }
+
+    func openLoginItems() {}
+}
+
 /// Controller/model-driven UI E2E driver, compiled into the app but inert unless launched with
 /// `--e2e <scenario>`. It never uses Accessibility APIs and runs scenario steps on the main actor.
 @MainActor
@@ -32,6 +42,11 @@ final class UIE2EDriver {
     private let scenario: String
     private let defaults: UserDefaults
     private let outDir: URL
+    private let openSettings: () -> Void
+    private let settingsIsKeyWindow: () -> Bool
+    private let updateSettings: (LauncherPreferences) -> Bool
+    private let setLoginItemEnabled: (Bool) -> Bool
+    private let loginItemEnabled: () -> Bool
 
     private var steps: [Step] = []
     private var screenshots: [String] = []
@@ -51,12 +66,28 @@ final class UIE2EDriver {
         let nonce: String
     }
 
-    init(panel: PanelController, engineClient: EngineClient, scenario: String, defaults: UserDefaults, outDir: URL) {
+    init(
+        panel: PanelController,
+        engineClient: EngineClient,
+        scenario: String,
+        defaults: UserDefaults,
+        outDir: URL,
+        openSettings: @escaping () -> Void,
+        settingsIsKeyWindow: @escaping () -> Bool,
+        updateSettings: @escaping (LauncherPreferences) -> Bool,
+        setLoginItemEnabled: @escaping (Bool) -> Bool,
+        loginItemEnabled: @escaping () -> Bool
+    ) {
         self.panel = panel
         self.engineClient = engineClient
         self.scenario = scenario
         self.defaults = defaults
         self.outDir = outDir
+        self.openSettings = openSettings
+        self.settingsIsKeyWindow = settingsIsKeyWindow
+        self.updateSettings = updateSettings
+        self.setLoginItemEnabled = setLoginItemEnabled
+        self.loginItemEnabled = loginItemEnabled
     }
 
     func begin() {
@@ -77,6 +108,11 @@ final class UIE2EDriver {
     }
 
     private func run() async {
+        if scenario == "ui-settings" {
+            await runSettings()
+            await finish()
+            return
+        }
         let ready = await waitUntil(timeout: 12) { self.engineReady }
         await record(
             "engine ready",
@@ -93,6 +129,33 @@ final class UIE2EDriver {
             await record("known E2E scenario", passed: false, detail: "unknown scenario \(scenario)")
         }
         await finish()
+    }
+
+    private func runSettings() async {
+        openSettings()
+        let opened = await waitUntil(timeout: 2) { self.settingsIsKeyWindow() }
+        await record("Settings opens without waiting for the engine", passed: opened,
+                     detail: opened ? "the reusable Settings window became key before engine readiness" : "Settings did not become key")
+        guard opened else { return }
+
+        let root = LauncherPreferencesStore.defaultDataDirectory()
+        var changed = LauncherPreferences.defaults
+        changed.appearance = .dark
+        changed.accent = .neutral
+        changed.transparency = .solid
+        let applied = updateSettings(changed)
+        await record("appearance preferences save from an isolated data directory", passed: applied,
+                     detail: applied ? root.path : "settings update rejected")
+        await record("panel receives appearance and solid-surface preferences live", passed: panel.e2eThemeMatches(changed),
+                     detail: panel.e2eThemeMatches(changed) ? "theme tokens match saved values" : "theme tokens did not update")
+        let reloaded = LauncherPreferencesStore(dataDirectory: root).load()
+        await record("appearance preferences survive a settings reload", passed: reloaded == changed,
+                     detail: reloaded == changed ? "reloaded from the isolated preferences file" : "reloaded values differed")
+        _ = updateSettings(.defaults)
+        let enabled = setLoginItemEnabled(true) && loginItemEnabled()
+        let disabled = setLoginItemEnabled(false) && !loginItemEnabled()
+        await record("login status follows the injected fake service", passed: enabled && disabled,
+                     detail: enabled && disabled ? "enable and disable states reflected" : "fake status did not follow requests")
     }
 
     // MARK: - ui-panel scenario

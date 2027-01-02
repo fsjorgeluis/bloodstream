@@ -9,8 +9,8 @@
 > automated checks and human visual/VoiceOver sign-off complete
 > (2027-01-01): tokens, vibrancy panel, hero search, flow hairline, result rows
 > with selection rail, flow bar, pulse glyph, states/copy, accessibility, and adaptation. Accent/
-> appearance settings UI is deferred to V1.3 (settings window) and V6.2 (themes & accessibility);
-> V1.1 establishes the runtime token layer so those settings change values, not structure.
+> V1.3 settings are in progress: live appearance, accent, and transparency preferences now feed the
+> runtime token layer; the wider themes/accessibility QA remains in V6.2.
 > **Related:** [DESIGN.md](DESIGN.md) · [ROADMAP.md](ROADMAP.md) · [FEATURES.md](FEATURES.md) ·
 > [apps/macos/README.md](../apps/macos/README.md) ·
 > [ADR-0006](adr/0006-panel-ui.md) · [ADR-0009](adr/0009-vertical-slices.md)
@@ -59,13 +59,14 @@ The accent is **calm indigo** by default, restrained to those four elements and 
 marks; it deliberately stays distinct from the error tone. Everything else uses neutral light/dark tones over native vibrancy.
 
 Default appearance in V1.1 follows the macOS appearance automatically (light or dark) and respects
-Reduce Transparency (opaque fallback) and Reduce Motion (no pulse animation). Configurable accent
-and explicit theme overrides are specified in §8 for the future settings window.
+Reduce Transparency (opaque fallback) and Reduce Motion (no pulse animation). V1.3 Settings exposes
+the accent and explicit appearance preferences in §8; full theme and accessibility QA remains in
+V6.2.
 
 ## 3. Design tokens
 
 Tokens are semantic Swift values (for example a `PanelTheme` struct resolved from the system
-appearance and the future appearance preference). Components consume tokens only: no hard-coded
+appearance and the persisted appearance preference). Components consume tokens only: no hard-coded
 hex colors, font sizes, or spacing outside the token definition, except layout math derived from
 tokens. The token names below are the canonical contract; concrete Swift property names may
 mirror them in `Panel/PanelTheme.swift`.
@@ -233,7 +234,7 @@ pulse while a query is pending, with no text change. Empty query shows no sugges
    values outside `PanelTheme.swift`/layout math; a future accent or theme preference can change
    tokens without touching component structure.
 
-## 8. Appearance preferences (future: settings window, V1.3/V6.2)
+## 8. Appearance preferences (V1.3 settings; V6.2 accessibility QA)
 
 V1.1 ships **System appearance** (automatic light/dark) and the default **Indigo** accent. The
 runtime token layer must already accept overrides so these settings change values only:
@@ -244,10 +245,35 @@ runtime token layer must already accept overrides so these settings change value
 | Appearance | `System`, `Light`, `Dark` | `System` | `System` follows macOS light/dark automatically; explicit overrides apply the corresponding token table. |
 | Transparency | `Translucent`, `Solid` | `Translucent` | `Solid` uses `surface.opaque`; Reduce Transparency always forces solid regardless of the preference. |
 
-These live in the minimal settings window scheduled for **V1.3** (Settings, hotkey & launch at
-login) with full theming/accessibility QA in **V6.2**; persistence uses the engine settings store
-when that slice adds it (no local secret/preferences file is invented in V1.1). Until then, the
-panel follows the system appearance and default Indigo accent with no settings UI.
+These are available in the **V1.3** Settings window (Settings, hotkey & launch at login), with full
+theming/accessibility QA in **V6.2**. V1.3 stores them in the shell-owned,
+permission-limited preferences file described by [ADR-0012](adr/0012-shell-settings-ownership.md).
+
+### 8.1 Settings window
+
+Settings is a native, resizable macOS window with a compact navigation rail and a calm content
+area. The rail carries the original pulse mark, the Bloodstream name, and Appearance, Startup, and
+Shortcuts destinations. The selected destination uses a subtle accent wash and a narrow accent
+rail, echoing the launcher's selected-result treatment. The content area uses a clear page title,
+one-line description, and grouped rounded cards with hairline borders; controls align to the
+trailing edge of descriptive labels. The window follows the system appearance and uses native
+system typography and controls over warm neutral surfaces.
+
+Appearance contains segmented system/light/dark, accent, and surface choices plus a live compact
+launcher preview. The preview uses the same semantic tokens as the real panel and shows its pulse,
+flow hairline, selected row, and keyboard hints. Startup contains the actual login-item state and
+control with a native switch. Shortcuts groups the global “Show Bloodstream” action, its current modifier/key caps,
+change recorder, and reset in one section, then shows the guided Spotlight handoff below it.
+Shortcut conflicts are explained inline. Spotlight guidance appears after the user opens macOS
+Keyboard Shortcuts. Login state is explicit: enabled, off, awaiting approval, or unavailable. An
+approval-needed or unavailable state includes an action that opens the macOS Login Items pane;
+registration errors show the system error and keep the actual system state in the control.
+
+The settings window uses a 190 pt navigation rail and a 760 × 520 pt initial size, with a 720 ×
+480 pt minimum. Cards use 13 pt corners and 17 pt interior padding. The pulse mark is decorative
+and hidden from assistive technology; it uses the same canonical ring-and-dot drawing as the
+launcher panel. Selected navigation exposes its selected state, controls retain native keyboard
+and VoiceOver behavior, and error or approval state is conveyed with text in addition to color.
 
 ## 9. Slice status
 
@@ -255,5 +281,5 @@ panel follows the system appearance and default Indigo accent with no settings U
 |---|---|---|
 | V1.1 | Foundation: tokens, vibrancy panel, hero search, flow hairline, result rows with selection rail, flow bar with keycaps, empty/no-results/error states, Pulse glyph, accessibility/adaptation, benchmark verification | Implemented in V1.1 (`v1-1-search-launch-apps`), human sign-off passed 2027-01-01 |
 | V1.2 | Calculator result/error rows, locale display with canonical copy strings, Enter-to-copy, VoiceOver labels | Implemented; user demo passed 2027-01-01 |
-| V1.3 | Settings window: Accent (`Indigo`/`Neutral`/`System`) and Appearance (`System`/`Light`/`Dark`) preferences, persisted | Planned |
-| V6.2 | Themes, transparency preference, VoiceOver/theme QA, onboarding polish | Planned |
+| V1.3 | Settings window: live appearance, accent, transparency, launcher shortcut, Spotlight guidance, and login-item status | In progress |
+| V6.2 | Full theme and accessibility QA, VoiceOver, onboarding polish | Planned |
