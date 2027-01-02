@@ -89,6 +89,12 @@ final class PanelThemeTests: XCTestCase {
         assertColor(solid.surfaceEffective, r: hex(0xF7F2F1).0, g: hex(0xF7F2F1).1, b: hex(0xF7F2F1).2)
     }
 
+    func testSolidPreferenceUsesOpaqueSurfaceWithoutAccessibilityOverride() {
+        let theme = PanelTheme(appearance: .dark, reduceTransparency: false, forceSolid: true)
+        XCTAssertTrue(theme.usesOpaqueSurface)
+        XCTAssertTrue(theme.surfaceEffective.isEqual(theme.surfaceOpaque))
+    }
+
     func testReduceMotionDisablesRevealAndPulse() {
         let motion = PanelTheme(reduceMotion: false)
         XCTAssertTrue(motion.motionEnabled)

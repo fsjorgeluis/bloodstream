@@ -3,6 +3,7 @@ import QuartzCore
 
 final class PanelWindow: NSPanel {
     var onCancel: (() -> Void)?
+    var onSettings: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -18,6 +19,10 @@ final class PanelWindow: NSPanel {
             .intersection(.deviceIndependentFlagsMask)
             .subtracting([.capsLock, .numericPad, .function, .help])
         if modifiers == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
+            if key == "," {
+                onSettings?()
+                return true
+            }
             let action: Selector?
             switch key {
             case "v": action = #selector(NSText.paste(_:))
@@ -35,7 +40,11 @@ final class PanelWindow: NSPanel {
 }
 
 final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var onSettings: (() -> Void)? {
+        didSet { panel.onSettings = onSettings }
+    }
     private let engineClient: EngineClient
+    private var preferences = LauncherPreferences.defaults
     private let panel: PanelWindow
     private let rootView: ThemeAwareRootView
     private let cardView = FlippedView()
@@ -67,9 +76,14 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
     private var lastAnnouncedContent: PanelContentState?
     private var accessibilityObserver: NSObjectProtocol?
 
-    init(engineClient: EngineClient) {
-        let initialTheme = PanelTheme.current()
+    init(engineClient: EngineClient, preferences: LauncherPreferences = .defaults) {
+        let initialTheme = PanelTheme.current(
+            accent: preferences.accent.panelAccent,
+            appearance: preferences.appearance.panelAppearance,
+            forceSolid: preferences.transparency == .solid
+        )
         self.engineClient = engineClient
+        self.preferences = preferences
         self.theme = initialTheme
         self.panel = PanelWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
@@ -209,9 +223,18 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
     }
 
     private func refreshTheme() {
-        theme = PanelTheme.current()
+        theme = PanelTheme.current(
+            accent: preferences.accent.panelAccent,
+            appearance: preferences.appearance.panelAppearance,
+            forceSolid: preferences.transparency == .solid
+        )
         applyTheme()
         applyPresentation()
+    }
+
+    func applyPreferences(_ value: LauncherPreferences) {
+        preferences = value
+        refreshTheme()
     }
 
     private func applyTheme() {
@@ -440,6 +463,12 @@ final class PanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NS
 
     func e2ePanelWindowNumber() -> Int {
         panel.windowNumber
+    }
+
+    func e2eThemeMatches(_ preferences: LauncherPreferences) -> Bool {
+        theme.appearance == preferences.appearance.panelAppearance
+            && theme.accentPreference == preferences.accent.panelAccent
+            && theme.usesOpaqueSurface == (preferences.transparency == .solid || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
     }
 
     func e2eQueryText() -> String {

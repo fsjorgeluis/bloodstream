@@ -19,6 +19,7 @@ or typos).
 | [0009](0009-vertical-slices.md) | Deliver in vertical slices (lego tower) | Accepted | 2026-12-30 |
 | [0010](0010-product-versioning-and-engine-layout.md) | Product versioning and single-package engine layout | Superseded by ADR-0011 | 2026-12-31 |
 | [0011](0011-product-versioning-engine-layout-and-toolchain-pin.md) | Product versioning, single-package engine layout, and Blood toolchain pin | Accepted | 2027-01-01 |
+| [0012](0012-shell-settings-ownership.md) | Shell settings ownership and guided Spotlight handoff | Accepted | 2027-01-02 |
 
 ## When to create an ADR
 

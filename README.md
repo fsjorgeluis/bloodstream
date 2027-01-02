@@ -19,8 +19,9 @@ extensions — all from the keyboard, without switching context.
 No account. No subscription. No telemetry.
 
 > **Status:** Bloodstream is in early development (Phase 1 — launcher MVP). V1.2 adds a numeric
-> calculator to the V1.1 local app launcher. Settings, Lua extensions, AI providers, and file search
-> arrive in later slices. See the [roadmap](docs/ROADMAP.md) for what is coming next.
+> calculator to the V1.1 local app launcher. V1.3 Settings, shortcut, appearance, Spotlight handoff,
+> and login controls are in progress. Lua extensions, AI providers, and file search arrive in later
+> slices. See the [roadmap](docs/ROADMAP.md) for current scope.
 
 ## Why Bloodstream
 

@@ -84,7 +84,8 @@ struct PanelTheme {
         reduceTransparency: Bool = false,
         reduceMotion: Bool = false,
         accent: PanelAccent = .indigo,
-        systemAccent: NSColor? = nil
+        systemAccent: NSColor? = nil,
+        forceSolid: Bool = false
     ) {
         self.appearance = appearance
         self.accentPreference = accent
@@ -95,7 +96,7 @@ struct PanelTheme {
         case .dark: dark = true
         }
         self.isDark = dark
-        self.usesOpaqueSurface = reduceTransparency
+        self.usesOpaqueSurface = reduceTransparency || forceSolid
         self.reduceMotion = reduceMotion
 
         func rgb(_ hex: UInt32, alpha: CGFloat = 1.0) -> NSColor {
@@ -110,7 +111,7 @@ struct PanelTheme {
         let tintBase = dark ? rgb(0x1B181A) : rgb(0xFBF7F6)
         surfaceTint = tintBase.withAlphaComponent(0.72)
         surfaceOpaque = dark ? rgb(0x1C191B) : rgb(0xF7F2F1)
-        surfaceEffective = reduceTransparency ? surfaceOpaque : surfaceTint
+        surfaceEffective = usesOpaqueSurface ? surfaceOpaque : surfaceTint
 
         textPrimary = dark ? rgb(0xF7F2F1) : rgb(0x1E1B1C)
         textSecondary = dark ? rgb(0xB8ADAE) : rgb(0x625B5C)
@@ -168,7 +169,8 @@ struct PanelTheme {
 
     static func current(
         accent: PanelAccent = .indigo,
-        appearance: PanelAppearance = .system
+        appearance: PanelAppearance = .system,
+        forceSolid: Bool = false
     ) -> PanelTheme {
         let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
         let systemIsDark = match == .darkAqua
@@ -180,7 +182,8 @@ struct PanelTheme {
             reduceTransparency: reduceTransparency,
             reduceMotion: reduceMotion,
             accent: accent,
-            systemAccent: NSColor.controlAccentColor
+            systemAccent: NSColor.controlAccentColor,
+            forceSolid: forceSolid
         )
     }
 }

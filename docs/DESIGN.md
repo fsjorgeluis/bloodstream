@@ -75,6 +75,7 @@ sequenceDiagram
 | Engine internals | Hexagonal (ports and adapters); extensions are plug-ins behind a permission-enforcing host adapter | [ADR-0008](adr/0008-hexagonal-architecture.md) |
 | Delivery | Vertical slices (lego tower); every merged slice ends in a human-verifiable capability | [ADR-0009](adr/0009-vertical-slices.md) |
 | Product versioning & package layout | Single Blood package with ring namespaces; UTC calendar product version (numeric for Apple bundle metadata); independent integer SQLite schema version | [ADR-0011](adr/0011-product-versioning-engine-layout-and-toolchain-pin.md) |
+| Shell settings and Spotlight handoff | Shell-owned atomic preferences; guided user-controlled Spotlight shortcut change | [ADR-0012](adr/0012-shell-settings-ownership.md) |
 
 ## 4. Swift shell (`apps/macos/`)
 
@@ -96,7 +97,10 @@ Responsibilities (what Blood should not do):
 - **macOS integration**: `NSWorkspace` (list/open apps, icons by bundle id), activate running apps,
   reveal in Finder, TCC permissions (`AXIsProcessTrusted`, Full Disk Access), paste into the active
   app (snippets), read the active selection (AI context, Phase 4).
-- **Settings**: preferences window (`Settings`); persisted through the engine or locally; hotkey,
+- **Settings**: accessible preferences window (`Settings`) with Appearance, Startup, and Shortcuts
+  sections; V1.3 shell shortcut and appearance preferences are persisted in the atomic,
+  permission-limited file defined by ADR-0012. Login state comes from `SMAppService.mainApp`; later
+  engine-owned settings may include hotkey,
   theme, clipboard limits, AI provider configuration (paths, command templates, default
   provider/model), etc.
 - **Engine client**: launches `bloodstream-engine` as a child process, speaks JSON-RPC over
@@ -133,7 +137,7 @@ mirror the hexagonal rings ([ADR-0008](adr/0008-hexagonal-architecture.md),
 
 ```
 engine/
-  package.blood  # bloodstream_engine, version 2027.101.0-beta.0, entry app.main, toolchain 0.0.30
+  package.blood  # bloodstream_engine, version 2027.102.0-beta.0, entry app.main, toolchain 0.0.30
   package.lock   # pinned Blood deps (V1.1: fuzzy + bsqlite)
   core/
     domain/      # namespace bloodstream_engine.core.domain — entities, value objects, pure policies (no I/O)
@@ -248,7 +252,7 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `toast` | E→S (notif.) | `{text, style?}` | — |
 | `ai.delta` / `ai.done` / `ai.error` | E→S (notif.) | `{requestId, ...}` | — |
 
-V1.1/V1.2 product surface (protocol version `1`, `engineVersion` `2027.101.0-beta.0`, Blood
+V1.1/V1.2/V1.3 product surface (protocol version `1`, `engineVersion` `2027.102.0-beta.0`, Blood
 `0.0.30`): exactly `system.hello`, `system.ping`, `query`, and `action.run`. `query` accepts
 `{text: string, limit?: int}` (limit clamped `1..20`, default `20`, empty/whitespace text returns
 `{items:[]}`) and returns application items (`id: "app:<absolute-path>"`, `kind: "app"`, `title`,

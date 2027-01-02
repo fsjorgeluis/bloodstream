@@ -1,6 +1,6 @@
 namespace bloodstream_engine.app
 
-pub fn version() -> str { "2027.101.0-beta.0" }
+pub fn version() -> str { "2027.102.0-beta.0" }
 
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {

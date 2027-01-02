@@ -6,6 +6,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelController: PanelController?
     private var hotkeyManager: HotkeyManager?
     private var statusItem: NSStatusItem?
+    private weak var showPanelMenuItem: NSMenuItem?
+    private var preferencesStore: LauncherPreferencesStore?
+    private var settingsWindowController: SettingsWindowController?
+    private var loginItemService: LoginItemServicing = MainAppLoginItemService()
     private var failureAlertShown = false
     private let launchStartNanos = DispatchTime.now().uptimeNanoseconds
     private let benchmarkMode = CommandLine.arguments.contains("--benchmark-panel")
@@ -23,16 +27,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        if !isE2EMode {
-            setupStatusItem()
-        }
-
         let client = EngineClient(engineURL: EngineClient.defaultEngineURL())
         engineClient = client
-        let panel = PanelController(engineClient: client)
+        let preferencesStore = LauncherPreferencesStore(dataDirectory: LauncherPreferencesStore.defaultDataDirectory())
+        self.preferencesStore = preferencesStore
+        let preferences = preferencesStore.load()
+        if !isE2EMode {
+            setupStatusItem(shortcut: LauncherShortcut(keyCode: preferences.hotkeyKeyCode,
+                                                       modifiers: preferences.hotkeyModifiers))
+        }
+
+        let panel = PanelController(engineClient: client, preferences: preferences)
+        panel.onSettings = { [weak self] in self?.showSettings() }
         panelController = panel
 
         if let scenario = e2eScenario {
+            let fakeLoginService = E2ELoginItemService()
+            loginItemService = fakeLoginService
             let env = ProcessInfo.processInfo.environment
             if let isolationError = E2EIsolation.validationError(environment: env) {
                 let message = "Bloodstream E2E startup refused: \(isolationError)\n"
@@ -51,7 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 engineClient: client,
                 scenario: scenario,
                 defaults: isolatedDefaults,
-                outDir: outURL
+                outDir: outURL,
+                openSettings: { [weak self] in self?.showSettings() },
+                settingsIsKeyWindow: { [weak self] in self?.settingsWindowController?.e2eIsKeyWindow() == true },
+                updateSettings: { [weak self] value in self?.settingsWindowController?.e2eApply(value) == true },
+                setLoginItemEnabled: { [weak self] enabled in self?.settingsWindowController?.e2eSetLoginItemEnabled(enabled) == true },
+                loginItemEnabled: { [weak self] in self?.settingsWindowController?.e2eLoginItemEnabled() == true }
             )
             e2eDriver = driver
             client.onReady = { [weak self] in
@@ -81,11 +97,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let hotkey = HotkeyManager()
+        hotkeyManager = hotkey
         hotkey.onHotkey = { [weak self] timestamp in
             self?.panelController?.handleHotkey(timestamp: timestamp)
         }
-        hotkeyManager = hotkey
-        if !hotkey.register() {
+        let savedShortcut = LauncherShortcut(keyCode: preferences.hotkeyKeyCode, modifiers: preferences.hotkeyModifiers)
+        if !hotkey.register(shortcut: savedShortcut) {
             DispatchQueue.main.async { [weak self] in
                 self?.showHotkeyRegistrationFailure()
             }
@@ -98,12 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Bloodstream"
-        alert.informativeText = "Could not register the global hotkey (⌥Space). Another application may already be using it. Use the menu bar icon to show the panel."
+        alert.informativeText = "Could not register the saved global shortcut. Another application may already be using it. Use the menu bar icon to show the panel and open Settings."
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }
 
-    private func setupStatusItem() {
+    private func setupStatusItem(shortcut: LauncherShortcut) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             let image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Bloodstream")
@@ -114,7 +131,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let showItem = NSMenuItem(title: "Show Panel", action: #selector(showPanelFromMenu), keyEquivalent: "")
         showItem.target = self
+        showItem.title = "Show Panel (\(shortcut.displayString))"
+        showPanelMenuItem = showItem
         menu.addItem(showItem)
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.keyEquivalentModifierMask = [.command]
+        settingsItem.target = self
+        menu.addItem(settingsItem)
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "Quit", action: #selector(quitFromMenu), keyEquivalent: "")
         quitItem.target = self
@@ -125,6 +148,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showPanelFromMenu() {
         panelController?.showPanel()
+    }
+
+    @objc private func showSettings() {
+        panelController?.hidePanel(restoreFocus: false)
+        guard let preferencesStore else { return }
+        if settingsWindowController == nil {
+            settingsWindowController = SettingsWindowController(store: preferencesStore, prepareShortcut: { [weak self] shortcut in
+                self?.hotkeyManager?.prepareReconfigure(to: shortcut) ?? true
+            }, onChange: { [weak self] value in
+                guard let self else { return false }
+                self.panelController?.applyPreferences(value)
+                self.showPanelMenuItem?.title = "Show Panel (\(LauncherShortcut(keyCode: value.hotkeyKeyCode, modifiers: value.hotkeyModifiers).displayString))"
+                return true
+            }, onChangeCommitted: { [weak self] committed in
+                guard let hotkey = self?.hotkeyManager else { return }
+                if committed { _ = hotkey.commitReconfigure() }
+                else { hotkey.cancelReconfigure() }
+            }, onCaptureChanged: { [weak self] isCapturing in
+                self?.hotkeyManager?.setCapturing(isCapturing)
+            }, loginService: loginItemService)
+        }
+        settingsWindowController?.present()
+    }
+
+    func e2eOpenSettings() { showSettings() }
+
+    func e2eUpdateSettings(_ value: LauncherPreferences) -> Bool {
+        settingsWindowController?.e2eApply(value) == true
     }
 
     @objc private func quitFromMenu() {
