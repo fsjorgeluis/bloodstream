@@ -35,7 +35,7 @@ extension EngineError {
 }
 
 final class EngineClient {
-    static let defaultShellVersion = "2027.101.0-beta.0"
+    static let defaultShellVersion = "2027.102.0-beta.0"
     static let defaultProtocol = 1
 
     let engineURL: URL

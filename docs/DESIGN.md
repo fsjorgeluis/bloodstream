@@ -137,7 +137,7 @@ mirror the hexagonal rings ([ADR-0008](adr/0008-hexagonal-architecture.md),
 
 ```
 engine/
-  package.blood  # bloodstream_engine, version 2027.101.0-beta.0, entry app.main, toolchain 0.0.30
+  package.blood  # bloodstream_engine, version 2027.102.0-beta.0, entry app.main, toolchain 0.0.30
   package.lock   # pinned Blood deps (V1.1: fuzzy + bsqlite)
   core/
     domain/      # namespace bloodstream_engine.core.domain — entities, value objects, pure policies (no I/O)
@@ -252,7 +252,7 @@ Initial methods (draft; frozen at the end of Phase 1):
 | `toast` | E→S (notif.) | `{text, style?}` | — |
 | `ai.delta` / `ai.done` / `ai.error` | E→S (notif.) | `{requestId, ...}` | — |
 
-V1.1/V1.2 product surface (protocol version `1`, `engineVersion` `2027.101.0-beta.0`, Blood
+V1.1/V1.2/V1.3 product surface (protocol version `1`, `engineVersion` `2027.102.0-beta.0`, Blood
 `0.0.30`): exactly `system.hello`, `system.ping`, `query`, and `action.run`. `query` accepts
 `{text: string, limit?: int}` (limit clamped `1..20`, default `20`, empty/whitespace text returns
 `{items:[]}`) and returns application items (`id: "app:<absolute-path>"`, `kind: "app"`, `title`,

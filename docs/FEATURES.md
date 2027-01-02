@@ -66,7 +66,7 @@ only when the slice's end-to-end human demo passes on `main`.
 
 | ID | Feature | Priority | Phase | Status | Notes |
 |----|---------|----------|-------|--------|-------|
-| L-01 | Configurable global hotkey (show/hide panel) | P0 | 1 | In progress | Swift Carbon registration; recorder rejects reserved `⌘,`, preserves the active binding on registration/persistence failure, and restores the saved binding on launch. Full collision/recovery/manual shortcut demo remains in V1.3 |
+| L-01 | Configurable global hotkey (show/hide panel) | P0 | 1 | Done | **V1.3 (2027-01-02):** configurable Carbon shortcut, validated recording, reserved `⌘,` protection, conflict status/retry, Reset and launch restoration; manual and UI E2E checks complete. |
 | L-02 | Non-activating panel, multi-monitor and multi-Space | P0 | 1 | Done | **V1.1 product (automated + human visual/VoiceOver sign-off complete, 2027-01-01):** borderless non-activating `NSPanel` on the pointer display across Spaces/full-screen with focus restore and outside-click hide, styled with the "pulse / stream" tokens, vibrancy panel, flow hairline, selection rail, flow bar, and states from `docs/UI_DESIGN.md`; automatic light/dark + Reduce Motion/Transparency + accessibility labels. V1.3 Settings now exposes persisted appearance/accent/transparency controls. |
 | L-03 | Fuzzy search over apps and commands with ranking | P0 | 1 | Done | **V1.1 product (automated + human demo sign-off complete, 2027-01-01):** app-only `query` with `pkg/fuzzy`, deterministic score/title/path ordering, 85% relative cutoff, score floor 60 for 3+ chars, limit clamp 1..20, and app item shape. Usage-aware ranking is V1.5; extension command search returns in Phase 3 |
 | L-04 | Launch apps and activate existing instance | P0 | 1 | Done | **V1.1 product (automated + human demo sign-off complete, 2027-01-01):** `action.run` open effect executed by the shell via `NSWorkspace` (activates existing instance), cached 28 pt icons, usage persisted in SQLite product schema `1` (`meta` + `usage`, `0700`/`0600`); usage does not alter ranking until V1.5 |
@@ -133,12 +133,12 @@ only when the slice's end-to-end human demo passes on `main`.
 
 | ID | Feature | Priority | Phase | Status | Notes |
 |----|---------|----------|-------|--------|-------|
-| S-01 | Launch at login | P0 | 1 | In progress | V1.3 uses `SMAppService.mainApp`; reflects actual state and approval/failure guidance. Full signed-bundle login demo remains |
-| S-02 | Settings window (hotkey, theme, engine, AI providers) | P0 | 1 | In progress | V1.3 delivers the accessible shell-owned window, shortcut, appearance/accent/transparency, and guided Spotlight controls. Engine and AI settings remain later scope |
+| S-01 | Launch at login | P0 | 1 | Done | **V1.3 (2027-01-02):** `SMAppService.mainApp`; reflects actual state and approval/failure guidance. Full signed-bundle manual demo and UI E2E complete. |
+| S-02 | Settings window (hotkey, theme, engine, AI providers) | P0 | 1 | Done | **V1.3 (2027-01-02):** accessible shell-owned window, shortcut, appearance/accent/transparency, and guided Spotlight controls. Engine and AI settings remain later scope. |
 | S-03 | Permission onboarding (Accessibility, Full Disk Access) | P1 | 2–6 | Proposed | Ask only when a feature is used; graceful degradation; full onboarding flow in V6.1 |
 | S-04 | Updater (own, ad-hoc) | P1 | 6 | Proposed | Swift shell `Updater/`: Ed25519-signed manifest from GitHub Releases (public key in the app), SHA-256 check, atomic bundle replace + relaunch; manual check by default, opt-in auto-check, user confirms download/install; no Sparkle (needs Developer ID) |
 | S-05 | Developer ID signing + notarization | P1 | post-1.0 | Proposed | Deferred: not required by the ad-hoc updater (S-04); revisit if first-install friction or TCC permission resets across updates justify it |
-| S-06 | Light/dark theme and transparency | P2 | 6 | In progress | V1.3 adds persisted System/Light/Dark appearance, Indigo/Neutral/System accent, and Translucent/Solid controls; Reduce Transparency still forces an opaque panel |
+| S-06 | Light/dark theme and transparency | P2 | 6 | Done | **V1.3 (2027-01-02):** persisted System/Light/Dark appearance, Indigo/Neutral/System accent, and Translucent/Solid controls; Reduce Transparency forces an opaque panel. |
 | S-07 | System actions (sleep, lock, empty trash, restart…) | P2 | 2 | Proposed | |
 | S-08 | Window management (move, maximize, snapping) | P3 | post-1.0 | Proposed | Requires Accessibility permission |
 | S-09 | Screenshots / OCR | P3 | post-1.0 | Proposed | Requires Screen Recording permission |

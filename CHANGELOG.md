@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 calendar versioning: `YYYY.MDD.P` for stable releases and `YYYY.MDD.P-beta.N` for betas. See
 [CONTRIBUTING.md](CONTRIBUTING.md#versioning-and-releases) for the version rules.
 
+## [2027.102.0-beta.0] - 2027-01-02
+
+### Added
+
+- V1.3 launcher Settings: configurable global shortcut with validation and retry, live and
+  persistent appearance/accent/transparency controls, guided Spotlight handoff, and launch-at-login
+  state and recovery guidance. See [V1.3 release measurements](bench/results/2027-01-02-settings.md).
+- Accessible Settings window available from the status menu and `⌘,`, including when the engine is
+  unavailable; V1.3 release measurements and UI E2E evidence.
+
+### Changed
+
+- Settings now loads saved preferences once during startup and avoids redundant initial panel theme
+  and layout work. Release profiling and follow-up measurements show panel latency and idle resource
+  use at or below the pre-settings baseline.
+- Explicit shortcut recording and reset retry registration when the selected shortcut is unchanged.
+
 ## [2027.101.0-beta.0] - 2027-01-01
 
 ### Added
